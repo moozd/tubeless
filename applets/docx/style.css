@@ -1,0 +1,76 @@
+.scroller {
+	position: fixed;
+	inset: 0 0 var(--tb-cell-height) 0;
+	overflow-y: auto;
+	scrollbar-width: none;
+}
+
+.document {
+	max-width: 100ch;
+	margin: 0 auto;
+	padding: var(--tb-cell-height) 2ch;
+	line-height: var(--tb-cell-height);
+}
+
+.document h1, .document h2, .document h3,
+.document h4, .document h5, .document h6 {
+	font-size: inherit;
+	font-weight: bold;
+	margin: var(--tb-cell-height) 0 0;
+	line-height: var(--tb-cell-height);
+}
+
+.document h1 { color: var(--tb-ansi-4); text-decoration: underline; text-underline-offset: 0.3em; }
+.document h2 { color: var(--tb-ansi-5); }
+.document h3 { color: var(--tb-ansi-6); }
+.document h4, .document h5, .document h6 { color: var(--tb-ansi-2); }
+
+.document p, .document ul, .document ol,
+.document table, .document blockquote {
+	margin: var(--tb-cell-height) 0 0;
+}
+
+.document ul, .document ol { padding-left: 3ch; }
+.document li::marker { color: var(--tb-ansi-3); }
+.document li > p { margin: 0; }
+.document a { color: var(--tb-ansi-4); text-decoration: underline; cursor: pointer; }
+.document strong { color: var(--tb-ansi-15); }
+.document em { color: var(--tb-ansi-14); }
+.document u { text-underline-offset: 0.2em; }
+.document s { color: var(--tb-ansi-8); }
+
+.document blockquote {
+	margin-left: 0;
+	padding-left: 2ch;
+	border-left: 1ch solid var(--tb-ansi-8);
+	color: var(--tb-ansi-7);
+}
+
+.document table { border-collapse: collapse; }
+.document th, .document td { border: 1px solid var(--tb-ansi-8); padding: 0 1ch; vertical-align: top; }
+.document th { color: var(--tb-ansi-4); }
+.document td > p:first-child, .document th > p:first-child { margin: 0; }
+.document img { max-width: 100%; height: auto; }
+.document sup, .document sub { line-height: 0; }
+
+.status {
+	position: fixed;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	height: var(--tb-cell-height);
+	line-height: var(--tb-cell-height);
+	white-space: pre;
+	overflow: hidden;
+	background: var(--tb-ansi-8);
+	color: var(--tb-fg);
+}
+
+.finder {
+	border: 0;
+	padding: 0;
+	background: transparent;
+	height: var(--tb-cell-height);
+	width: 60ch;
+	outline: none;
+}

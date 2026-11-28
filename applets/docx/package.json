@@ -1,0 +1,8 @@
+{
+	"name": "tubeless-applet-docx",
+	"private": true,
+	"dependencies": {
+		"dompurify": "3.5.0",
+		"mammoth": "1.13.0"
+	}
+}
