@@ -1,0 +1,84 @@
+.scroller {
+	position: fixed;
+	inset: 0 0 var(--tb-cell-height) 0;
+	overflow-y: auto;
+	scrollbar-width: none;
+}
+
+.book {
+	max-width: 100ch;
+	margin: 0 auto;
+	padding: var(--tb-cell-height) 2ch;
+	line-height: var(--tb-cell-height);
+}
+
+.book h1, .book h2, .book h3,
+.book h4, .book h5, .book h6 {
+	font-size: inherit;
+	font-weight: bold;
+	margin: var(--tb-cell-height) 0 0;
+	line-height: var(--tb-cell-height);
+}
+
+.book h1 { color: var(--tb-ansi-4); text-decoration: underline; text-underline-offset: 0.3em; }
+.book h2 { color: var(--tb-ansi-5); }
+.book h3 { color: var(--tb-ansi-6); }
+.book h4, .book h5, .book h6 { color: var(--tb-ansi-2); }
+
+.book p, .book ul, .book ol,
+.book table, .book blockquote {
+	margin: var(--tb-cell-height) 0 0;
+}
+
+.book ul, .book ol { padding-left: 3ch; }
+.book li::marker { color: var(--tb-ansi-3); }
+.book li > p { margin: 0; }
+.book a { color: var(--tb-ansi-4); text-decoration: underline; cursor: pointer; }
+.book strong { color: var(--tb-ansi-15); }
+.book em { color: var(--tb-ansi-14); }
+.book u { text-underline-offset: 0.2em; }
+.book s { color: var(--tb-ansi-8); }
+
+.book blockquote {
+	margin-left: 0;
+	padding-left: 2ch;
+	border-left: 1ch solid var(--tb-ansi-8);
+	color: var(--tb-ansi-7);
+}
+
+.book table { border-collapse: collapse; }
+.book th, .book td { border: 1px solid var(--tb-ansi-8); padding: 0 1ch; vertical-align: top; }
+.book th { color: var(--tb-ansi-4); }
+.book td > p:first-child, .book th > p:first-child { margin: 0; }
+.book img { max-width: 100%; height: auto; }
+.book sup, .book sub { line-height: 0; }
+
+.status {
+	position: fixed;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	height: var(--tb-cell-height);
+	line-height: var(--tb-cell-height);
+	white-space: pre;
+	overflow: hidden;
+	background: var(--tb-ansi-8);
+	color: var(--tb-fg);
+}
+
+.finder {
+	border: 0;
+	padding: 0;
+	background: transparent;
+	height: var(--tb-cell-height);
+	width: 60ch;
+	outline: none;
+}
+
+.book section + section {
+	margin-top: calc(2 * var(--tb-cell-height));
+	border-top: 1px solid var(--tb-ansi-8);
+}
+
+.book svg { max-width: 100%; height: auto; }
+.book pre { white-space: pre-wrap; }

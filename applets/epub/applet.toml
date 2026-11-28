@@ -1,0 +1,5 @@
+title = "E-book"
+
+[permissions]
+read = "args"
+write = "none"
