@@ -1,0 +1,7 @@
+{
+	"name": "tubeless-applet-pptx",
+	"private": true,
+	"dependencies": {
+		"fflate": "0.8.3"
+	}
+}

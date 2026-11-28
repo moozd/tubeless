@@ -1,0 +1,5 @@
+title = "Presentation"
+
+[permissions]
+read = "args"
+write = "none"
