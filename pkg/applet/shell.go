@@ -83,6 +83,15 @@ const tubeless = {
 	async writeFile(path, data) {
 		await call('write?path=' + encodeURIComponent(path), {method: 'POST', body: data});
 	},
+	async loadState(key) {
+		const r = await call('state?key=' + encodeURIComponent(key));
+		const value = await r.json();
+		return value === null ? undefined : value;
+	},
+	async saveState(key, value) {
+		const body = JSON.stringify(value === undefined ? null : value);
+		await call('state?key=' + encodeURIComponent(key), {method: 'POST', body});
+	},
 	exit(code = 0, output = '') {
 		fetch('/api/exit', {method: 'POST', body: JSON.stringify({code, output: String(output)})});
 	},

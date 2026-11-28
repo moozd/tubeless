@@ -280,6 +280,10 @@ do not compile it. The global `tubeless` object gives:
 - `theme`: the terminal colors, font and cell dimensions; the same values
   are CSS variables such as `--tb-bg` and `--tb-ansi-4`
 - `readFile`, `readText` and `writeFile`
+- `loadState(key)` and `saveState(key, value)`: JSON values that stay
+  after the applet closes, in
+  `~/.local/state/tubeless/applets/<name>.json` (1 MB maximum). The
+  epub applet keeps the last position of each book there.
 - `exit(code, output)`: closes the applet, prints `output` in the pane
   and sets the exit code of `tubeless exec`
 - `on('resize' | 'focus' | 'blur' | 'theme', fn)`

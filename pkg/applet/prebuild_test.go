@@ -30,7 +30,7 @@ func TestPrebuildRunsWithoutSourcesOrBuild(t *testing.T) {
 	}
 	os.RemoveAll(src)
 
-	s := NewServer()
+	s := NewServer(t.TempDir())
 	m, err := LoadManifest(dst)
 	if err != nil {
 		t.Fatal(err)

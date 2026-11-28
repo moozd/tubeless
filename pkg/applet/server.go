@@ -59,11 +59,16 @@ type Server struct {
 	theme     Theme
 	bundles   *bundler
 	exits     chan Exit
+	// stateDir holds one state file per applet (see stateAPI).
+	stateDir string
+	stateMu  sync.Mutex
 }
 
-// NewServer returns a server with no applets.
-func NewServer() *Server {
+// NewServer returns a server with no applets. Applets keep their state
+// in stateDir; an empty stateDir turns applet state off.
+func NewServer(stateDir string) *Server {
 	return &Server{
+		stateDir:  stateDir,
 		instances: make(map[int]*Instance),
 		bundles:   newBundler(),
 		exits:     make(chan Exit, 16),
@@ -224,6 +229,8 @@ func (s *Server) serveAPI(inst Instance, u *url.URL, method string, body []byte)
 		return writeFileAPI(inst, u.Query().Get("path"), body)
 	case "/api/exit":
 		return s.exitAPI(inst, body)
+	case "/api/state":
+		return s.stateAPI(inst, u.Query().Get("key"), method, body)
 	}
 	return textResponse(404, "no api "+u.Path)
 }

@@ -94,6 +94,11 @@ func appletsDir() string {
 	return filepath.Join(xdgDir("XDG_CONFIG_HOME", ".config"), "tubeless", "applets")
 }
 
+// appletStateDir is where applets keep their state across runs.
+func appletStateDir() string {
+	return filepath.Join(xdgDir("XDG_STATE_HOME", ".local", "state"), "tubeless", "applets")
+}
+
 func xdgDir(env string, fallback ...string) string {
 	if dir := os.Getenv(env); dir != "" {
 		return dir
@@ -118,7 +123,7 @@ func startAppletHost(background [3]float32, requests <-chan []byte) *appletHost 
 	}
 	h := &appletHost{background: argb(background), requests: requests}
 	h.applets = make(map[int]*openApplet)
-	h.server = applet.NewServer()
+	h.server = applet.NewServer(appletStateDir())
 	h.input.scanOffset = scancodeOffset()
 	return h
 }
