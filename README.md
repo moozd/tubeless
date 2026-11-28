@@ -213,9 +213,18 @@ on the pane's cells, before the CRT and bloom effects.
 tubeless exec pdf report.pdf --page 3     # PDF reader, in the terminal colors
 tubeless exec image *.png                 # image viewer
 tubeless exec markdown notes.md           # markdown viewer, reloads on save
+tubeless exec docx letter.docx            # Word document reader
+tubeless exec epub book.epub --chapter 2  # e-book reader
+tubeless exec pptx deck.pptx --slide 4    # PowerPoint reader
 tubeless exec excalidraw sketch.excalidraw # drawing editor
 tubeless exec demo                        # WebGL test page
 ```
+
+The docx, epub and pptx readers show the text, images and tables in
+the terminal font and colors. They do not keep the layout, fonts and
+colors of the file. They do not read the legacy binary formats (.doc,
+.ppt). Change these files to the new formats with
+`soffice --convert-to docx` or `soffice --convert-to pptx`.
 
 On Linux, the release packages and `make build` have applet support.
 The packages also install the applets in `/usr/share/tubeless/applets`,
