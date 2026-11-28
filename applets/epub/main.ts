@@ -4,7 +4,8 @@
 //
 // All chapters show as one long page in the terminal's font and
 // colors. The book's own styles are dropped; images and links in the
-// book stay.
+// book stay. A book opens where you stopped reading it last time,
+// unless --chapter names a chapter.
 //
 // Keys: j/k scroll, d/u half page, space/b full page, g/G start/end,
 // ]/[ next/previous chapter, / find, n/N next/previous, q quit
@@ -26,17 +27,27 @@ interface Options {
 }
 
 interface Book {
+	// id is the book's unique identifier, or its path when it has none.
+	id: string;
 	title: string;
 	chapters: string[];
 	types: Map<string, string>;
 }
 
+// Position is a place in the book: a chapter from 1, and the part of
+// that chapter above the top of the pane, from 0 to 1.
+interface Position {
+	chapter: number;
+	offset: number;
+}
+
 type Archive = Record<string, Uint8Array>;
 
 const xlinkNs = 'http://www.w3.org/1999/xlink';
+const saveDelay = 500;
 
 function parseArgs(args: string[]): Options {
-	const opts: Options = { file: '', chapter: 1 };
+	const opts: Options = { file: '', chapter: 0 };
 	for (let i = 0; i < args.length; i++) {
 		switch (args[i]) {
 		case '--chapter':
@@ -59,7 +70,8 @@ scroller.append(article);
 document.body.append(scroller, status);
 
 let archive: Archive = {};
-let book: Book = { title: '', chapters: [], types: new Map() };
+let book: Book = { id: '', title: '', chapters: [], types: new Map() };
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
 let query = '';
 let message = '';
 
@@ -112,7 +124,20 @@ function readBook(): Book {
 		.map((ref) => hrefs.get(ref.getAttribute('idref') ?? ''))
 		.filter((path): path is string => path !== undefined);
 	const title = opf.getElementsByTagNameNS('*', 'title')[0]?.textContent ?? '';
-	return { title, chapters, types };
+	return { id: bookId(opf), title, chapters, types };
+}
+
+// bookId is the identifier the package names as unique, so the book
+// keeps its place when the file moves.
+function bookId(opf: Document): string {
+	const uniqueId = opf.documentElement.getAttribute('unique-identifier');
+	const ids = [...opf.getElementsByTagNameNS('*', 'identifier')];
+	const id = ids.find((node) => node.getAttribute('id') === uniqueId) ?? ids[0];
+	return id?.textContent?.trim() || absolutePath(opts.file);
+}
+
+function absolutePath(file: string): string {
+	return file.startsWith('/') ? file : `${tubeless.cwd}/${file}`;
 }
 
 // parseChapter reads a chapter as XHTML. Chapters with HTML entities
@@ -208,7 +233,11 @@ async function open() {
 	book = readBook();
 	book.chapters.forEach((_, i) => article.append(newSection(i)));
 	document.title = book.title;
-	goToChapter(opts.chapter);
+	if (opts.chapter) {
+		goToChapter(opts.chapter);
+		return;
+	}
+	goToPosition(await loadPosition());
 }
 
 function sections(): HTMLElement[] {
@@ -234,6 +263,69 @@ function goToChapter(n: number) {
 	const section = all[Math.min(Math.max(n, 1), all.length) - 1];
 	if (section) scroller.scrollTop = section.offsetTop;
 	updateStatus();
+}
+
+// positionNow is the place at the top of the pane.
+function positionNow(): Position {
+	const all = sections();
+	const top = scroller.scrollTop;
+	const chapter = Math.max(all.filter((s) => s.offsetTop <= top + 1).length, 1);
+	const section = all[chapter - 1];
+	if (!section) return { chapter: 1, offset: 0 };
+	const offset = (top - section.offsetTop) / Math.max(section.offsetHeight, 1);
+	return { chapter, offset: Math.min(Math.max(offset, 0), 1) };
+}
+
+function goToPosition(p: Position) {
+	const section = sections()[p.chapter - 1];
+	if (!section) {
+		goToChapter(1);
+		return;
+	}
+	scroller.scrollTop = section.offsetTop + p.offset * section.offsetHeight;
+	updateStatus();
+}
+
+function isPosition(value: unknown): value is Position {
+	if (typeof value !== 'object' || value === null) return false;
+	const p = value as Record<string, unknown>;
+	return typeof p.chapter === 'number' && typeof p.offset === 'number';
+}
+
+// loadPosition is where the book was left last time, or its start.
+async function loadPosition(): Promise<Position> {
+	const start = { chapter: 1, offset: 0 };
+	let saved: unknown;
+	try {
+		saved = await tubeless.loadState(book.id);
+	} catch (err) {
+		console.error('epub: load position:', err);
+		message = 'cannot load the last position';
+		return start;
+	}
+	return isPosition(saved) ? saved : start;
+}
+
+async function savePosition() {
+	clearTimeout(saveTimer);
+	if (!book.id) return;
+	try {
+		await tubeless.saveState(book.id, positionNow());
+	} catch (err) {
+		console.error('epub: save position:', err);
+	}
+}
+
+// savePositionSoon saves once scrolling stops, not at every scroll
+// event.
+function savePositionSoon() {
+	clearTimeout(saveTimer);
+	saveTimer = setTimeout(savePosition, saveDelay);
+}
+
+async function quit() {
+	await savePosition();
+	tubeless.exit(0, `${opts.file}:${currentChapter()}\n`);
 }
 
 function updateStatus() {
@@ -286,7 +378,7 @@ const keys: Record<string, () => void> = {
 	'/': () => openFinder(),
 	n: () => findNext(false),
 	N: () => findNext(true),
-	q: () => tubeless.exit(0, `${opts.file}:${currentChapter()}\n`),
+	q: () => quit(),
 };
 
 addEventListener('keydown', (e) => {
@@ -312,7 +404,10 @@ finder.addEventListener('keydown', (e) => {
 	if (e.key === 'Enter') findNext(false);
 });
 
-scroller.addEventListener('scroll', updateStatus);
+scroller.addEventListener('scroll', () => {
+	updateStatus();
+	savePositionSoon();
+});
 
 if (!opts.file) {
 	tubeless.exit(2, 'usage: tubeless exec epub <book.epub> [--chapter N]\n');

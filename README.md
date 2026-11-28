@@ -214,7 +214,7 @@ tubeless exec pdf report.pdf --page 3     # PDF reader, in the terminal colors
 tubeless exec image *.png                 # image viewer
 tubeless exec markdown notes.md           # markdown viewer, reloads on save
 tubeless exec docx letter.docx            # Word document reader
-tubeless exec epub book.epub --chapter 2  # e-book reader
+tubeless exec epub book.epub              # e-book reader, opens where you stopped
 tubeless exec pptx deck.pptx --slide 4    # PowerPoint reader
 tubeless exec excalidraw sketch.excalidraw # drawing editor
 tubeless exec demo                        # WebGL test page
