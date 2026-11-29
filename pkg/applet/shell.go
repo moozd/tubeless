@@ -34,10 +34,13 @@ func shellPage(inst Instance, hasCSS bool) string {
 
 // baseCSS makes plain DOM look like the terminal: its colors, its font,
 // flat controls, thin scrollbars. Applet CSS loads after it and wins.
+// Only html has a background: the canvas sits under the body
+// (z-index -1), so a body background would cover it.
 const baseCSS = `
-html,body{margin:0;height:100%;overflow:hidden;background:var(--tb-bg);color:var(--tb-fg);
+html,body{margin:0;height:100%;overflow:hidden;color:var(--tb-fg);
   font-family:var(--tb-font);font-size:var(--tb-font-size);line-height:var(--tb-cell-height);
   -webkit-font-smoothing:antialiased}
+html{background:var(--tb-bg)}
 #tubeless{position:fixed;inset:0;width:100vw;height:100vh;display:block;z-index:-1}
 pre,code,kbd,samp,tt{font-family:inherit;font-size:inherit}
 ::selection{background:var(--tb-selection-bg);color:var(--tb-selection-fg)}
