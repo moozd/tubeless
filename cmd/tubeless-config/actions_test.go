@@ -195,3 +195,21 @@ func TestChromeFollowsSavedConfigNotPreview(t *testing.T) {
 		t.Error("browsing a theme recolored the chrome")
 	}
 }
+
+// TestPickerTakesApplicationCursorArrows covers arrows in DECCKM mode
+// (ESC O B): they must move the picker, not close it as an Escape.
+func TestPickerTakesApplicationCursorArrows(t *testing.T) {
+	u := testUI()
+	u.selectKey(t, "theme")
+	u.openPicker(u.cur())
+	before := u.picker.sel
+	for _, b := range []byte("\x1bOB") {
+		u.feed(b)
+	}
+	if u.picker == nil {
+		t.Fatal("ESC O B closed the picker")
+	}
+	if u.picker.sel != before+1 {
+		t.Errorf("sel = %d, want %d", u.picker.sel, before+1)
+	}
+}

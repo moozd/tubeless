@@ -23,8 +23,11 @@ func (u *ui) feed(b byte) (quit bool) {
 	return false
 }
 
+// feedEscape collects a CSI (ESC [) or SS3 (ESC O) sequence. A terminal
+// in application cursor mode (DECCKM, often left on by the shell) sends
+// arrows as SS3; read as a lone Escape, one closed the picker.
 func (u *ui) feedEscape(b byte) (quit bool) {
-	if len(u.esc) == 1 && b != '[' {
+	if len(u.esc) == 1 && b != '[' && b != 'O' {
 		u.cancelEscape()
 		return u.feed(b)
 	}
