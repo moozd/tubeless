@@ -284,6 +284,8 @@ do not compile it. The global `tubeless` object gives:
   after the applet closes, in
   `~/.local/state/tubeless/applets/<name>.json` (1 MB maximum). The
   epub applet keeps the last position of each book there.
+- `setText(text)`: the text that programs which read the pane get.
+  By default it is the text that is visible on the page.
 - `exit(code, output)`: closes the applet, prints `output` in the pane
   and sets the exit code of `tubeless exec`
 - `on('resize' | 'focus' | 'blur' | 'theme', fn)`
@@ -310,6 +312,16 @@ static = ["node_modules/pdfjs-dist/build/pdf.worker.min.mjs"]
 ```
 
 Page console output goes into the session log file.
+
+The pane of an applet holds only placeholder characters. Thus
+`tmux capture-pane` shows no text. `tubeless exec` writes the text
+that the applet shows into a file, and sets two tmux pane options:
+
+- `@tubeless-applet`: the applet and its args, such as `epub book.epub`
+- `@tubeless-applet-text`: the path of the text file
+
+Programs that read panes, such as agents, can read this file. When the
+applet closes, `tubeless exec` deletes the file and the options.
 
 On Wayland with XWayland, pages paint into GPU buffers (dmabuf) that
 tubeless copies on the GPU: no copy of each frame through the CPU.

@@ -61,6 +61,55 @@ const call = async (name, opts) => {
 	return r;
 };
 const themeStyle = document.createElement('style');
+// Text view: the text that shows in the pane, for programs that read
+// it. The pane holds only placeholder cells. An applet can give its
+// own text with setText; by default it is the visible page text.
+const textDelay = 300;
+const maxText = 256 * 1024;
+let ownText;
+let sentText;
+let textTimer;
+const isOutside = (r) => r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth;
+const visibleText = () => {
+	const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+		acceptNode(node) {
+			if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT;
+			if (node.localName === 'script' || node.localName === 'style') return NodeFilter.FILTER_REJECT;
+			const r = node.getBoundingClientRect();
+			if (r.width === 0 && r.height === 0) return NodeFilter.FILTER_SKIP;
+			return isOutside(r) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
+		},
+	});
+	const range = document.createRange();
+	const lines = [];
+	const cell = tubeless.theme.cell.height || 20;
+	let last;
+	for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+		const text = node.textContent.replace(/\s+/g, ' ').trim();
+		if (!text) continue;
+		range.selectNodeContents(node);
+		const r = range.getBoundingClientRect();
+		if (isOutside(r)) continue;
+		// Texts share a line when their middles are close. A text that
+		// wraps over lines ends its line.
+		const middle = (r.top + r.bottom) / 2;
+		const isSameLine = last && !last.isWrapped && Math.abs(middle - last.middle) < cell / 2;
+		if (isSameLine) lines[lines.length - 1] += ' ' + text;
+		else lines.push(text);
+		last = {middle, isWrapped: range.getClientRects().length > 1};
+	}
+	return lines.join('\n');
+};
+const sendText = () => {
+	const text = (ownText ?? visibleText()).slice(0, maxText);
+	if (text === sentText) return;
+	sentText = text;
+	call('text', {method: 'POST', body: text}).catch((err) => console.error(err));
+};
+const sendTextSoon = () => {
+	clearTimeout(textTimer);
+	textTimer = setTimeout(sendText, textDelay);
+};
 const fit = () => {
 	const c = document.getElementById('tubeless');
 	if (!c) return;
@@ -92,6 +141,10 @@ const tubeless = {
 		const body = JSON.stringify(value === undefined ? null : value);
 		await call('state?key=' + encodeURIComponent(key), {method: 'POST', body});
 	},
+	setText(text) {
+		ownText = text === undefined ? undefined : String(text);
+		sendTextSoon();
+	},
 	exit(code = 0, output = '') {
 		fetch('/api/exit', {method: 'POST', body: JSON.stringify({code, output: String(output)})});
 	},
@@ -108,7 +161,14 @@ const tubeless = {
 addEventListener('resize', () => { fit(); listeners.resize.forEach(fn => fn()); });
 addEventListener('focus', () => listeners.focus.forEach(fn => fn()));
 addEventListener('blur', () => listeners.blur.forEach(fn => fn()));
-document.addEventListener('DOMContentLoaded', () => { document.head.append(themeStyle); fit(); });
+document.addEventListener('DOMContentLoaded', () => {
+	document.head.append(themeStyle);
+	fit();
+	new MutationObserver(sendTextSoon).observe(document.body, {childList: true, subtree: true, characterData: true});
+	sendTextSoon();
+});
+addEventListener('scroll', sendTextSoon, true);
+addEventListener('resize', sendTextSoon);
 window.tubeless = tubeless;
 })();
 `

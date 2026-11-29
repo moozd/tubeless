@@ -14,6 +14,9 @@ interface Tubeless {
 	// State an applet keeps across runs, by key; undefined when unset.
 	loadState(key: string): Promise<unknown>;
 	saveState(key: string, value: unknown): Promise<void>;
+	// The text that programs reading the pane get; undefined gives back
+	// the default, the text visible on the page.
+	setText(text: string | undefined): void;
 	exit(code?: number, output?: string): void;
 	on(event: 'resize' | 'focus' | 'blur' | 'theme', fn: (theme?: TubelessTheme) => void): void;
 }

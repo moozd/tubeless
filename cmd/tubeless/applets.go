@@ -264,6 +264,7 @@ func (h *appletHost) Frame(r *render.Renderer, scr *screen.Screen, cs *cellSize,
 	h.takeRequests(cs)
 	h.pump()
 	h.takeExits()
+	h.takeTexts()
 	dirty := false
 	for _, a := range h.applets {
 		h.bind(a)
@@ -433,6 +434,26 @@ func (h *appletHost) takeExits() {
 			return
 		}
 	}
+}
+
+// takeTexts hands every new text view to the exec of its applet.
+func (h *appletHost) takeTexts() {
+	for {
+		select {
+		case t := <-h.server.Texts():
+			h.sendText(t)
+		default:
+			return
+		}
+	}
+}
+
+func (h *appletHost) sendText(t applet.Text) {
+	a, ok := h.applets[t.ID]
+	if !ok {
+		return
+	}
+	sendApplet(a.conn, applet.Message{Type: applet.MsgText, Text: t.Text})
 }
 
 func (h *appletHost) exit(e applet.Exit) {

@@ -69,8 +69,8 @@ func setState(file string, state map[string]json.RawMessage, key string, body []
 	if len(data) > maxStateSize {
 		return textResponse(413, fmt.Sprintf("state is larger than %d bytes", maxStateSize))
 	}
-	if err := writeFileAtomic(file, data); err != nil {
-		return textResponse(500, err.Error())
+	if err := WriteFileAtomic(file, data); err != nil {
+		return textResponse(500, fmt.Sprintf("write state: %v", err))
 	}
 	return textResponse(200, "ok")
 }
@@ -91,26 +91,24 @@ func readState(file string) (map[string]json.RawMessage, error) {
 	return state, nil
 }
 
-// writeFileAtomic replaces file in one step, so a crash or a second
-// window never leaves half a file.
-func writeFileAtomic(file string, data []byte) error {
-	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
-		return fmt.Errorf("write state: %w", err)
+// WriteFileAtomic replaces file in one step, so a crash or a second
+// writer never leaves half a file.
+func WriteFileAtomic(file string, data []byte) error {
+	dir := filepath.Dir(file)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(file), ".state-*")
+	tmp, err := os.CreateTemp(dir, ".tmp-*")
 	if err != nil {
-		return fmt.Errorf("write state: %w", err)
+		return err
 	}
 	defer os.Remove(tmp.Name())
 	if _, err := tmp.Write(data); err != nil {
 		tmp.Close()
-		return fmt.Errorf("write state: %w", err)
+		return err
 	}
 	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("write state: %w", err)
+		return err
 	}
-	if err := os.Rename(tmp.Name(), file); err != nil {
-		return fmt.Errorf("write state: %w", err)
-	}
-	return nil
+	return os.Rename(tmp.Name(), file)
 }

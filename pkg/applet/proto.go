@@ -37,6 +37,9 @@ const (
 	MsgError MessageType = "error"
 	// MsgExit: window to exec, the applet ended with Code and Output.
 	MsgExit MessageType = "exit"
+	// MsgText: window to exec, the text the applet shows, for programs
+	// that read the pane.
+	MsgText MessageType = "text"
 	// MsgResize: exec to window, the pane is now Cols x Rows.
 	MsgResize MessageType = "resize"
 	// MsgFocus: exec to window, the pane gained or lost focus.
@@ -51,6 +54,7 @@ type Message struct {
 	Code    int         `json:"code,omitempty"`
 	Output  string      `json:"output,omitempty"`
 	Error   string      `json:"error,omitempty"`
+	Text    string      `json:"text,omitempty"`
 	Cols    int         `json:"cols,omitempty"`
 	Rows    int         `json:"rows,omitempty"`
 	Focused bool        `json:"focused,omitempty"`

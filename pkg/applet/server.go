@@ -59,6 +59,7 @@ type Server struct {
 	theme     Theme
 	bundles   *bundler
 	exits     chan Exit
+	texts     chan Text
 	// stateDir holds one state file per applet (see stateAPI).
 	stateDir string
 	stateMu  sync.Mutex
@@ -72,6 +73,7 @@ func NewServer(stateDir string) *Server {
 		instances: make(map[int]*Instance),
 		bundles:   newBundler(),
 		exits:     make(chan Exit, 16),
+		texts:     make(chan Text, 64),
 	}
 }
 
@@ -229,6 +231,8 @@ func (s *Server) serveAPI(inst Instance, u *url.URL, method string, body []byte)
 		return writeFileAPI(inst, u.Query().Get("path"), body)
 	case "/api/exit":
 		return s.exitAPI(inst, body)
+	case "/api/text":
+		return s.textAPI(inst, method, body)
 	case "/api/state":
 		return s.stateAPI(inst, u.Query().Get("key"), method, body)
 	}

@@ -70,6 +70,9 @@ func listAndExit() {
 // execSession is one running `tubeless exec`.
 type execSession struct {
 	id       int
+	name     string
+	args     []string
+	textFile string
 	fd       int
 	conn     net.Conn
 	messages chan applet.Message
@@ -102,7 +105,8 @@ func execApplet(name string, args []string) (int, string, error) {
 	// Listen for pane resizes before the open request: tmux often
 	// resizes a new pane (a split right after start) during the
 	// handshake, and a missed resize leaves the page the wrong size.
-	s := &execSession{id: rand.IntN(screen.AppletMaxID), fd: fd}
+	s := &execSession{id: rand.IntN(screen.AppletMaxID), fd: fd, name: name, args: args}
+	s.textFile = appletTextFile()
 	s.winch = make(chan os.Signal, 1)
 	signal.Notify(s.winch, syscall.SIGWINCH)
 	defer signal.Stop(s.winch)
@@ -114,6 +118,7 @@ func execApplet(name string, args []string) (int, string, error) {
 		return 1, "", err
 	}
 	defer s.conn.Close()
+	defer s.unpublishPane()
 	return s.run()
 }
 
@@ -232,6 +237,9 @@ func (s *execSession) handleMessage(m applet.Message) (execResult, bool) {
 	case applet.MsgReady:
 		s.send(applet.Message{Type: applet.MsgFocus, Focused: isPaneActive()})
 		s.resize()
+		s.publishPane()
+	case applet.MsgText:
+		s.writeText(m.Text)
 	case applet.MsgExit:
 		return execResult{code: m.Code, output: m.Output}, true
 	case applet.MsgError:
