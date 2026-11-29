@@ -4,10 +4,14 @@
 //
 // Each remote host is an arc from here to its place, with dashes that
 // move in the direction of the connection: out from here, or in to a
-// port that listens here. The map faces you, flat like a page.
-// Places come from the DB-IP City Lite database; the first run
+// port that listens here. The map faces you, flat like a page. Hosts
+// with no place (LAN, or not in the database) sit in a ring around
+// home. Places come from the DB-IP City Lite database; the first run
 // downloads it (about 60 MB). Home is the place of the time zone,
 // or --home.
+//
+// The map is drawn once per size or theme into its own layer; a frame
+// copies that layer and draws only the arcs, at most 30 times a second.
 //
 // Keys: j/k select a host (its label shows), g/G first/last, f all/out/in,
 // p pause the motion, q quit.
@@ -27,7 +31,12 @@ interface Host {
 	direction: 'out' | 'in';
 	alpha: number;
 	isGone: boolean;
+	// arc is the arc's points on screen, for the view in arcKey.
+	arc: Point[];
+	arcKey: string;
 }
+
+type Pen = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
 interface Point {
 	x: number;
@@ -37,7 +46,10 @@ interface Point {
 const pollEvery = 1000;
 const latTop = 84;
 const latBottom = -58;
-const arcSteps = 48;
+const arcSteps = 32;
+const frameEvery = 1000 / 30;
+// Hosts with no place sit this many degrees around home.
+const ringRadius = 7;
 const dash = [6, 6];
 // arcRoom is the height above the map the highest arc may reach.
 const arcRoom = 0.08;
@@ -59,6 +71,8 @@ let selected = 0;
 let isPaused = false;
 let motionTime = 0;
 let lastFrame = performance.now();
+let mapLayer: OffscreenCanvas | undefined;
+let mapKey = '';
 let message = '';
 
 function el(tag: string, className: string): HTMLDivElement {
@@ -105,26 +119,18 @@ function planeY(lat: number): number {
 	return (lat - mid) / 180;
 }
 
-// view fits the projected map into the pane, with
-// room above it for the arcs. It is computed once per frame.
+// view fits the map into the pane, with room above it for the arcs.
 let view = { scale: 1, x: 0, y: 0 };
 
 function project(lon: number, lat: number, height = 0): Point {
-	const p = projectRaw(lon, lat, height);
-	return { x: view.x + p.x * view.scale, y: view.y - p.y * view.scale };
-}
-
-function projectRaw(lon: number, lat: number, height: number): Point {
-	return { x: planeX(lon), y: planeY(lat) + height };
+	return { x: view.x + planeX(lon) * view.scale, y: view.y - (planeY(lat) + height) * view.scale };
 }
 
 function fitView() {
-	const corners = [[-180, latTop], [180, latTop], [180, latBottom], [-180, latBottom]]
-		.map(([lon, lat]) => projectRaw(lon, lat, 0));
-	const left = Math.min(...corners.map((c) => c.x));
-	const right = Math.max(...corners.map((c) => c.x));
-	const top = Math.max(...corners.map((c) => c.y)) + arcRoom;
-	const bottom = Math.min(...corners.map((c) => c.y));
+	const left = planeX(-180);
+	const right = planeX(180);
+	const top = planeY(latTop) + arcRoom;
+	const bottom = planeY(latBottom);
 	const width = canvas.width - 2 * margin();
 	const height = canvas.height - statusHeight() - 2 * margin();
 	const scale = Math.min(width / (right - left), height / (top - bottom));
@@ -135,6 +141,10 @@ function fitView() {
 	};
 }
 
+function viewKey(): string {
+	return `${canvas.width}x${canvas.height}:${view.scale}:${view.x}:${view.y}`;
+}
+
 function margin(): number {
 	return (tubeless.theme.cell.height || 20) * devicePixelRatio;
 }
@@ -143,91 +153,84 @@ function statusHeight(): number {
 	return status.offsetHeight * devicePixelRatio;
 }
 
-// Drawing
+// Frames
 
 function frame(now: number) {
+	requestAnimationFrame(frame);
 	const step = now - lastFrame;
+	if (step < frameEvery) return;
 	lastFrame = now;
 	if (!isPaused) motionTime += step;
+	fitView();
 	ctx.setTransform(1, 0, 0, 1, 0, 0);
 	ctx.clearRect(0, 0, canvas.width, canvas.height);
-	fitView();
-	drawMap();
+	ctx.drawImage(currentMapLayer(), 0, 0);
 	fadeHosts(step);
 	drawArcs();
-	requestAnimationFrame(frame);
 }
 
-function drawMap() {
-	ctx.save();
-	clipToMap();
-	drawGraticule();
-	ctx.beginPath();
-	landRings.forEach((ring) => traceRing(ring, true));
-	ctx.fillStyle = withAlpha(tubeless.theme.fg, 0.1);
-	ctx.fill('evenodd');
-	ctx.strokeStyle = withAlpha(tubeless.theme.fg, 0.45);
-	ctx.lineWidth = devicePixelRatio;
-	ctx.stroke();
-	ctx.beginPath();
-	borderLines.forEach((line) => traceRing(line, false));
-	ctx.strokeStyle = withAlpha(tubeless.theme.fg, 0.18);
-	ctx.stroke();
-	ctx.restore();
+// currentMapLayer draws the map again only when the pane size, the
+// view or the theme changed.
+function currentMapLayer(): OffscreenCanvas {
+	const key = `${viewKey()}:${tubeless.theme.fg}`;
+	if (mapLayer && key === mapKey) return mapLayer;
+	mapKey = key;
+	mapLayer = new OffscreenCanvas(canvas.width, canvas.height);
+	drawMap(mapLayer.getContext('2d')!);
+	return mapLayer;
+}
+
+function drawMap(pen: Pen) {
+	pen.save();
+	clipToMap(pen);
+	drawGraticule(pen);
+	pen.beginPath();
+	landRings.forEach((ring) => traceRing(pen, ring, true));
+	pen.fillStyle = withAlpha(tubeless.theme.fg, 0.1);
+	pen.fill('evenodd');
+	pen.strokeStyle = withAlpha(tubeless.theme.fg, 0.45);
+	pen.lineWidth = devicePixelRatio;
+	pen.stroke();
+	pen.beginPath();
+	borderLines.forEach((line) => traceRing(pen, line, false));
+	pen.strokeStyle = withAlpha(tubeless.theme.fg, 0.18);
+	pen.stroke();
+	pen.restore();
 }
 
 // clipToMap keeps rings that wrap around the date line on the map.
-function clipToMap() {
-	const corners = [[-180, latTop], [180, latTop], [180, latBottom], [-180, latBottom]];
-	ctx.beginPath();
-	corners.forEach(([lon, lat], i) => {
-		const p = project(lon, lat);
-		if (i === 0) ctx.moveTo(p.x, p.y);
-		else ctx.lineTo(p.x, p.y);
-	});
-	ctx.closePath();
-	ctx.fillStyle = withAlpha(tubeless.theme.fg, 0.03);
-	ctx.fill();
-	ctx.clip();
+function clipToMap(pen: Pen) {
+	const a = project(-180, latTop);
+	const b = project(180, latBottom);
+	pen.beginPath();
+	pen.rect(a.x, a.y, b.x - a.x, b.y - a.y);
+	pen.fillStyle = withAlpha(tubeless.theme.fg, 0.03);
+	pen.fill();
+	pen.clip();
 }
 
-function drawGraticule() {
-	ctx.beginPath();
-	for (let lon = -180; lon <= 180; lon += 30) {
-		traceRing([[lon, latBottom], [lon, latTop]], false, 12);
-	}
-	for (let lat = -30; lat <= 60; lat += 30) {
-		traceRing([[-180, lat], [180, lat]], false, 24);
-	}
-	ctx.strokeStyle = withAlpha(tubeless.theme.fg, 0.07);
-	ctx.lineWidth = devicePixelRatio;
-	ctx.stroke();
+function drawGraticule(pen: Pen) {
+	pen.beginPath();
+	for (let lon = -180; lon <= 180; lon += 30) traceRing(pen, [[lon, latBottom], [lon, latTop]], false);
+	for (let lat = -30; lat <= 60; lat += 30) traceRing(pen, [[-180, lat], [180, lat]], false);
+	pen.strokeStyle = withAlpha(tubeless.theme.fg, 0.07);
+	pen.lineWidth = devicePixelRatio;
+	pen.stroke();
 }
 
 // traceRing adds a ring to the path. A ring that jumps across the date
 // line continues past the map edge; the clip cuts it.
-function traceRing(ring: Ring, isClosed: boolean, steps = 1) {
+function traceRing(pen: Pen, ring: Ring, isClosed: boolean) {
 	let lastLon = ring[0][0];
 	let shift = 0;
 	ring.forEach(([lon, lat], i) => {
 		if (Math.abs(lon - lastLon) > 180) shift += lon < lastLon ? 360 : -360;
 		lastLon = lon;
-		const segment = i === 0 ? [[lon, lat]] : interpolate(ring[i - 1], [lon, lat], steps);
-		segment.forEach(([x, y], j) => {
-			const p = project(x + shift, y);
-			if (i === 0 && j === 0) ctx.moveTo(p.x, p.y);
-			else ctx.lineTo(p.x, p.y);
-		});
+		const p = project(lon + shift, lat);
+		if (i === 0) pen.moveTo(p.x, p.y);
+		else pen.lineTo(p.x, p.y);
 	});
-	if (isClosed) ctx.closePath();
-}
-
-function interpolate(from: number[], to: number[], steps: number): number[][] {
-	if (steps <= 1) return [to];
-	return Array.from({ length: steps }, (_, k) => {
-		const t = (k + 1) / steps;
-		return [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t];
-	});
+	if (isClosed) pen.closePath();
 }
 
 function withAlpha(hex: string, alpha: number): string {
@@ -241,65 +244,90 @@ function hostColor(host: Host): string {
 	return host.direction === 'out' ? color(6) : color(3);
 }
 
-function drawArcs() {
-	const origin = home ?? snapshot?.home;
-	if (!origin) return;
-	const shown = visibleHosts();
-	shown.forEach((host, i) => drawArc(origin, host, i === selected));
-	drawDot(origin, tubeless.theme.fg, 1, 1.6);
+function origin(): NetPlace | undefined {
+	return home ?? snapshot?.home;
 }
 
-function arcPoints(from: NetPlace, to: NetPlace): Point[] {
+function drawArcs() {
+	const from = origin();
+	if (!from) return;
+	const shown = visibleHosts();
+	shown.forEach((host, i) => drawArc(from, host, i === selected));
+	drawDot(from, tubeless.theme.fg, 1, 1.6);
+	drawLabels(shown);
+}
+
+// spot is where a host shows: its place, or a point in the ring
+// around home, the same for the same address at every frame.
+function spot(host: Host, from: NetPlace): NetPlace {
+	if (host.place) return host.place;
+	const angle = (hashOf(host.ip) % 360) * (Math.PI / 180);
+	return {
+		lat: from.lat + Math.sin(angle) * ringRadius * 0.6,
+		lon: from.lon + Math.cos(angle) * ringRadius,
+	};
+}
+
+function hashOf(text: string): number {
+	let hash = 0;
+	for (const ch of text) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+	return hash;
+}
+
+// isLocalAddress reports private, shared (CGNAT), link-local and
+// unique-local addresses, which have no place in the database.
+function isLocalAddress(ip: string): boolean {
+	return /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|f[cd]|fe[89ab])/i.test(ip);
+}
+
+// arcOf is the host's arc on screen. It is computed again only when the
+// view or the host's place changed.
+function arcOf(host: Host, from: NetPlace): Point[] {
+	const to = spot(host, from);
+	const key = `${viewKey()}:${from.lat},${from.lon}:${to.lat},${to.lon}`;
+	if (host.arcKey === key) return host.arc;
 	const distance = Math.hypot(planeX(to.lon) - planeX(from.lon), planeY(to.lat) - planeY(from.lat));
-	const lift = 0.03 + distance * 0.12;
-	return Array.from({ length: arcSteps + 1 }, (_, k) => {
+	const lift = 0.01 + distance * 0.12;
+	host.arc = Array.from({ length: arcSteps + 1 }, (_, k) => {
 		const t = k / arcSteps;
 		const lon = from.lon + (to.lon - from.lon) * t;
 		const lat = from.lat + (to.lat - from.lat) * t;
 		return project(lon, lat, Math.sin(Math.PI * t) * lift);
 	});
+	host.arcKey = key;
+	return host.arc;
 }
 
-function drawArc(origin: NetPlace, host: Host, isSelected: boolean) {
-	if (!host.place) return;
-	const points = arcPoints(origin, host.place);
+function drawArc(from: NetPlace, host: Host, isSelected: boolean) {
+	const points = arcOf(host, from);
 	const tint = hostColor(host);
 	const width = (isSelected ? 2.2 : 1.2) * devicePixelRatio;
 	ctx.save();
-	ctx.globalAlpha = host.alpha * (isSelected ? 1 : 0.75);
-	strokeShadow(points, width);
-	strokeDashes(points, host, tint, width);
+	ctx.globalAlpha = host.alpha * (isSelected ? 1 : 0.8);
+	tracePoints(points);
+	ctx.setLineDash([]);
+	ctx.strokeStyle = withAlpha(tint, 0.15);
+	ctx.lineWidth = width * 4;
+	ctx.stroke();
+	strokeDashes(host, tint, width);
 	drawArrowHead(points, host, tint, width);
 	ctx.restore();
-	drawDot(host.place, tint, host.alpha, isSelected ? 1.8 : 1.2);
-	if (isSelected) drawLabel(host, points[points.length - 1]);
+	drawDot(spot(host, from), tint, host.alpha, isSelected ? 1.8 : 1.2);
 }
 
-// strokeShadow draws the arc's shadow on the map: the line under it.
-function strokeShadow(points: Point[], width: number) {
-	const first = points[0];
-	const last = points[points.length - 1];
-	ctx.beginPath();
-	ctx.moveTo(first.x, first.y);
-	ctx.lineTo(last.x, last.y);
-	ctx.strokeStyle = withAlpha(tubeless.theme.fg, 0.08);
-	ctx.lineWidth = width;
-	ctx.setLineDash([]);
-	ctx.stroke();
-}
-
-// strokeDashes moves the dashes away from home for outgoing hosts and
-// toward home for incoming ones.
-function strokeDashes(points: Point[], host: Host, tint: string, width: number) {
+function tracePoints(points: Point[]) {
 	ctx.beginPath();
 	points.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+}
+
+// strokeDashes strokes the path traced last. The dashes move away from
+// home for outgoing hosts and toward home for incoming ones.
+function strokeDashes(host: Host, tint: string, width: number) {
 	const speed = motionTime * 0.03 * devicePixelRatio;
 	ctx.setLineDash(dash.map((d) => d * devicePixelRatio));
 	ctx.lineDashOffset = host.direction === 'out' ? -speed : speed;
 	ctx.strokeStyle = tint;
 	ctx.lineWidth = width;
-	ctx.shadowColor = tint;
-	ctx.shadowBlur = 6 * devicePixelRatio;
 	ctx.stroke();
 }
 
@@ -320,29 +348,85 @@ function drawArrowHead(points: Point[], host: Host, tint: string, width: number)
 	ctx.fill();
 }
 
+// drawDot draws a point with a soft halo: a wide faint circle under a
+// small bright one (cheaper than a canvas shadow).
 function drawDot(place: NetPlace, tint: string, alpha: number, size: number) {
 	const p = project(place.lon, place.lat);
-	const pulse = 1 + 0.35 * Math.sin(motionTime / 300 + place.lon);
+	const radius = size * 2 * devicePixelRatio;
+	const pulse = 1 + 0.5 * Math.sin(motionTime / 300 + place.lon);
 	ctx.save();
+	ctx.fillStyle = tint;
+	ctx.globalAlpha = alpha * 0.25;
+	ctx.beginPath();
+	ctx.arc(p.x, p.y, radius * 2 * pulse, 0, 2 * Math.PI);
+	ctx.fill();
 	ctx.globalAlpha = alpha;
 	ctx.beginPath();
-	ctx.arc(p.x, p.y, size * pulse * 2 * devicePixelRatio, 0, 2 * Math.PI);
-	ctx.fillStyle = tint;
-	ctx.shadowColor = tint;
-	ctx.shadowBlur = 8 * devicePixelRatio;
+	ctx.arc(p.x, p.y, radius, 0, 2 * Math.PI);
 	ctx.fill();
 	ctx.restore();
 }
 
-function drawLabel(host: Host, at: Point) {
-	const size = (tubeless.theme.font.size || 14) * devicePixelRatio;
+// Labels: one per spot, with the number of connections there. The
+// selected host's label shows its address and comes first, so it is
+// never hidden; a label that would cover one already drawn is left out.
+
+interface Label {
+	text: string;
+	at: Point;
+	isSelected: boolean;
+}
+
+function drawLabels(shown: Host[]) {
+	const from = origin();
+	if (!from) return;
+	const size = (tubeless.theme.font.size || 14) * devicePixelRatio * 0.85;
 	ctx.font = `${size}px ${tubeless.theme.font.family}`;
+	const taken: DOMRect[] = [];
+	labelsOf(shown, from).forEach((label) => drawLabel(label, size, taken));
+}
+
+function labelsOf(shown: Host[], from: NetPlace): Label[] {
+	const bySpot = new Map<string, { host: Host; count: number; isSelected: boolean }>();
+	shown.forEach((host, i) => {
+		const at = spot(host, from);
+		const key = `${at.lat.toFixed(1)},${at.lon.toFixed(1)}`;
+		const entry = bySpot.get(key) ?? { host, count: 0, isSelected: false };
+		entry.count += host.conns.length;
+		entry.isSelected ||= i === selected;
+		if (i === selected) entry.host = host;
+		bySpot.set(key, entry);
+	});
+	return [...bySpot.values()]
+		.map(({ host, count, isSelected }) => ({
+			text: labelText(host, count, isSelected),
+			at: project(spot(host, from).lon, spot(host, from).lat),
+			isSelected,
+		}))
+		.sort((a, b) => Number(b.isSelected) - Number(a.isSelected));
+}
+
+function labelText(host: Host, count: number, isSelected: boolean): string {
+	const where = hostPlaceName(host);
+	const times = count > 1 ? ` \u00d7${count}` : '';
+	return isSelected ? `${host.ip}  ${where}${times}` : `${where}${times}`;
+}
+
+function drawLabel(label: Label, size: number, taken: DOMRect[]) {
+	const width = ctx.measureText(label.text).width;
+	const isRoomRight = label.at.x + size + width < canvas.width;
+	const x = isRoomRight ? label.at.x + size : label.at.x - size - width;
+	const box = new DOMRect(x, label.at.y - size * 1.6, width, size * 1.2);
+	if (!label.isSelected && taken.some((t) => overlaps(t, box))) return;
+	taken.push(box);
+	ctx.globalAlpha = label.isSelected ? 1 : 0.65;
 	ctx.fillStyle = tubeless.theme.fg;
-	const text = `${host.ip}  ${placeName(host.place)}`;
-	const width = ctx.measureText(text).width;
-	const isRoomRight = at.x + size * 0.8 + width < canvas.width;
-	const x = isRoomRight ? at.x + size * 0.8 : at.x - size * 0.8 - width;
-	ctx.fillText(text, x, at.y - size * 0.6);
+	ctx.fillText(label.text, x, label.at.y - size * 0.6);
+	ctx.globalAlpha = 1;
+}
+
+function overlaps(a: DOMRect, b: DOMRect): boolean {
+	return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }
 
 // Hosts
@@ -361,7 +445,7 @@ function groupHosts(conns: NetConn[]) {
 }
 
 function newHost(ip: string): Host {
-	const host: Host = { ip, conns: [], direction: 'out', alpha: 0, isGone: false };
+	const host: Host = { ip, conns: [], direction: 'out', alpha: 0, isGone: false, arc: [], arcKey: '' };
 	hosts.set(ip, host);
 	return host;
 }
@@ -379,6 +463,12 @@ function visibleHosts(): Host[] {
 	return [...hosts.values()]
 		.filter((h) => filter === 'all' || h.direction === filter)
 		.sort((a, b) => b.conns.length - a.conns.length || a.ip.localeCompare(b.ip));
+}
+
+// hostPlaceName names where a host is, also when it has no place.
+function hostPlaceName(host: Host): string {
+	if (host.place) return placeName(host.place);
+	return isLocalAddress(host.ip) ? 'LAN' : 'unknown place';
 }
 
 function placeName(place?: NetPlace): string {
@@ -435,7 +525,7 @@ function textView(): string {
 		const dir = h.direction === 'out' ? 'out' : 'in ';
 		const ports = h.conns.map((c) => `${c.proto}/${c.remotePort}`).join(' ');
 		const processes = [...new Set(h.conns.map((c) => c.process).filter(Boolean))].join(',');
-		return `${dir} ${h.ip} ${placeName(h.place)} ${ports} ${processes}`.trim();
+		return `${dir} ${h.ip} ${hostPlaceName(h)} ${ports} ${processes}`.trim();
 	});
 	return [status.textContent ?? '', ...rows].join('\n');
 }
