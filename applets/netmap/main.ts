@@ -144,19 +144,32 @@ function project(lon: number, lat: number, height = 0): Point {
 	return { x: view.x + planeX(lon) * view.scale, y: view.y - (planeY(lat) + height) * view.scale };
 }
 
-function worldBounds(): Bounds {
-	return { left: planeX(-180), right: planeX(180), top: planeY(latTop) + arcRoom, bottom: planeY(latBottom) };
+// mapBounds is the map itself; worldBounds adds the room for arcs.
+function mapBounds(): Bounds {
+	return { left: planeX(-180), right: planeX(180), top: planeY(latTop), bottom: planeY(latBottom) };
 }
 
+function worldBounds(): Bounds {
+	return { ...mapBounds(), top: planeY(latTop) + arcRoom };
+}
+
+// fitView fits the box into the pane. The pane shows more than the box
+// on one axis; the view moves so that this extra is map, not a gap.
 function fitView(bounds: Bounds) {
 	const width = canvas.width - 2 * margin();
 	const height = canvas.height - statusHeight() - 2 * margin();
 	const scale = Math.min(width / (bounds.right - bounds.left), height / (bounds.top - bounds.bottom));
-	view = {
-		scale,
-		x: margin() + width / 2 - ((bounds.left + bounds.right) / 2) * scale,
-		y: margin() + height / 2 + ((bounds.top + bounds.bottom) / 2) * scale,
-	};
+	const map = mapBounds();
+	const middleX = keepOnMap((bounds.left + bounds.right) / 2, width / scale / 2, map.left, map.right);
+	const middleY = keepOnMap((bounds.top + bounds.bottom) / 2, height / scale / 2, map.bottom, map.top);
+	view = { scale, x: margin() + width / 2 - middleX * scale, y: margin() + height / 2 + middleY * scale };
+}
+
+// keepOnMap moves the middle of a shown span of size 2 * half so that
+// the span stays on the map; a span larger than the map is centered.
+function keepOnMap(middle: number, half: number, low: number, high: number): number {
+	if (2 * half >= high - low) return (low + high) / 2;
+	return Math.min(Math.max(middle, low + half), high - half);
 }
 
 // Zoom
