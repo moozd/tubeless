@@ -89,7 +89,8 @@ let isWorldView = false;
 let shownBounds: Bounds | undefined;
 let motionTime = 0;
 let lastFrame = performance.now();
-let mapLayer: OffscreenCanvas | undefined;
+const mapLayer = new OffscreenCanvas(1, 1);
+const mapPen = mapLayer.getContext('2d')!;
 let mapKey = '';
 let message = '';
 
@@ -256,14 +257,27 @@ function frame(now: number) {
 }
 
 // currentMapLayer draws the map again only when the pane size, the
-// view or the theme changed.
+// view or the theme changed. The layer is one canvas for the applet's
+// life: a new canvas per zoom frame filled the memory faster than the
+// garbage collector freed it.
 function currentMapLayer(): OffscreenCanvas {
 	const key = `${viewKey()}:${tubeless.theme.fg}`;
-	if (mapLayer && key === mapKey) return mapLayer;
+	if (key === mapKey) return mapLayer;
 	mapKey = key;
-	mapLayer = new OffscreenCanvas(canvas.width, canvas.height);
-	drawMap(mapLayer.getContext('2d')!);
+	fitLayer();
+	drawMap(mapPen);
 	return mapLayer;
+}
+
+// fitLayer sizes the layer to the pane, and clears it.
+function fitLayer() {
+	if (mapLayer.width !== canvas.width || mapLayer.height !== canvas.height) {
+		mapLayer.width = canvas.width;
+		mapLayer.height = canvas.height;
+		return;
+	}
+	mapPen.setTransform(1, 0, 0, 1, 0, 0);
+	mapPen.clearRect(0, 0, mapLayer.width, mapLayer.height);
 }
 
 function drawMap(pen: Pen) {
