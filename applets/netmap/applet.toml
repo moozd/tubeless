@@ -1,0 +1,6 @@
+title = "Network map"
+
+[permissions]
+read = "none"
+write = "none"
+network = "connections"

@@ -216,9 +216,19 @@ tubeless exec markdown notes.md           # markdown viewer, reloads on save
 tubeless exec docx letter.docx            # Word document reader
 tubeless exec epub book.epub              # e-book reader, opens where you stopped
 tubeless exec pptx deck.pptx --slide 4    # PowerPoint reader
+tubeless exec netmap                      # network connections on a world map
 tubeless exec excalidraw sketch.excalidraw # drawing editor
 tubeless exec demo                        # WebGL test page
 ```
+
+netmap shows each remote host as an arc from your location, with
+dashes that move out (connections that this computer opened) or in
+(connections to a port that listens here). It shows connections, not
+packets, and needs no root: it reads `/proc/net` on Linux and uses
+`netstat` and `lsof` on macOS. The first start downloads the DB-IP City
+Lite database (about 60 MB, CC BY 4.0) to
+`~/.local/share/tubeless/geo`. Your location comes from your time zone;
+`--home LAT,LON` changes it.
 
 The docx, epub and pptx readers show the text, images and tables in
 the terminal font and colors. They do not keep the layout, fonts and
@@ -286,6 +296,9 @@ do not compile it. The global `tubeless` object gives:
   epub applet keeps the last position of each book there.
 - `setText(text)`: the text that programs which read the pane get.
   By default it is the text that is visible on the page.
+- `net()`: the network connections of this computer, with the location
+  of each remote address and the traffic rate. The applet must have
+  `network = "connections"` in `[permissions]`.
 - `exit(code, output)`: closes the applet, prints `output` in the pane
   and sets the exit code of `tubeless exec`
 - `on('resize' | 'focus' | 'blur' | 'theme', fn)`

@@ -1,0 +1,41 @@
+body { overflow: hidden; }
+
+.list {
+	position: fixed;
+	top: 0;
+	right: 0;
+	bottom: var(--tb-cell-height);
+	width: 46ch;
+	overflow-y: auto;
+	scrollbar-width: none;
+	padding: var(--tb-cell-height) 1ch 0;
+	line-height: var(--tb-cell-height);
+	white-space: nowrap;
+	border-left: 1px solid color-mix(in srgb, var(--tb-ansi-8) 50%, transparent);
+	background: color-mix(in srgb, var(--tb-bg) 70%, transparent);
+}
+
+.row { display: flex; gap: 1ch; overflow: hidden; }
+.row.selected { background: color-mix(in srgb, var(--tb-ansi-8) 35%, transparent); }
+.row.gone { opacity: 0.4; }
+.row .arrow { width: 1ch; }
+.row.out .arrow { color: var(--tb-ansi-6); }
+.row.in .arrow { color: var(--tb-ansi-3); }
+.row .ip { color: var(--tb-fg); }
+.row .port { color: var(--tb-ansi-8); }
+.row .place { color: var(--tb-ansi-4); overflow: hidden; text-overflow: ellipsis; }
+.row .process { color: var(--tb-ansi-8); margin-left: auto; }
+.row .count { color: var(--tb-ansi-5); }
+
+.status {
+	position: fixed;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	height: var(--tb-cell-height);
+	line-height: var(--tb-cell-height);
+	white-space: pre;
+	overflow: hidden;
+	background: var(--tb-ansi-8);
+	color: var(--tb-fg);
+}
