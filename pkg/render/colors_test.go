@@ -445,3 +445,51 @@ func TestShadeContrastStretchSpreadsAwayFromCenter(t *testing.T) {
 		t.Fatalf("stretch broke ordering around center: below=%v center=%v above=%v", sBelow, shadeContrastStretchCenter, sAbove)
 	}
 }
+
+// lightThemeConfig is a TrueColor config with a light theme's colors.
+func lightThemeConfig(name string) config.Config {
+	theme := config.Theme(name)
+	return config.Config{TrueColor: true, Colors: theme.Colors}
+}
+
+// TestTrueColorThemePairStaysReadableOnLightThemes covers tmux's
+// selection (black on yellow) and white on blue: on a paper theme both
+// palette slots are dark, so the text must be moved off the bg.
+func TestTrueColorThemePairStaysReadableOnLightThemes(t *testing.T) {
+	pairs := []struct{ fg, bg int8 }{{0, 3}, {7, 4}}
+	for _, name := range []string{"newsprint", "e-ink", "github-light", "one-light"} {
+		cfg := lightThemeConfig(name)
+		for _, p := range pairs {
+			attr := screen.Attr{FgSet: true, FgIndexed: true, FgIdx: p.fg, BgSet: true, BgIndexed: true, BgIdx: p.bg}
+			fg, bg := cellColors(attr, cfg)
+			if ratio := contrastRatio(fg, bg); ratio < 4.49 {
+				t.Errorf("%s: %d on %d has contrast %.2f, want >= 4.5", name, p.fg, p.bg, ratio)
+			}
+		}
+	}
+}
+
+// TestTrueColorDirectPairPassesThrough keeps an app's own RGB pair as
+// is, even when it is hard to read.
+func TestTrueColorDirectPairPassesThrough(t *testing.T) {
+	cfg := lightThemeConfig("newsprint")
+	gray := [3]float32{0.5, 0.5, 0.5}
+	attr := screen.Attr{FgSet: true, FgRGB: gray, BgSet: true, BgRGB: gray}
+	fg, _ := cellColors(attr, cfg)
+	if fg != gray {
+		t.Errorf("fg = %v, want the app's own %v", fg, gray)
+	}
+}
+
+// TestTrueColorBoldGainsContrast makes bold darker on a light theme and
+// brighter on a dark one, never washed out.
+func TestTrueColorBoldGainsContrast(t *testing.T) {
+	for _, name := range []string{"newsprint", "nord"} {
+		cfg := lightThemeConfig(name)
+		plain, bg := cellColors(screen.Attr{}, cfg)
+		bold, _ := cellColors(screen.Attr{Bold: true}, cfg)
+		if contrastRatio(bold, bg) < contrastRatio(plain, bg) {
+			t.Errorf("%s: bold contrast %.2f < plain %.2f", name, contrastRatio(bold, bg), contrastRatio(plain, bg))
+		}
+	}
+}

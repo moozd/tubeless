@@ -187,10 +187,10 @@ func cellColors(attr screen.Attr, cfg config.Config) (fg, bg [3]float32) {
 
 // trueColorCell is cellColors' TrueColor-theme branch: the cell's real RGB
 // (attr.FgRGB/BgRGB, set from SGR color codes — see pkg/screen/sgr.go)
-// passes straight through instead of collapsing onto a monochrome ramp, so
-// contrast isn't auto-enforced here the way the ramp path does — an app
-// choosing its own truecolor pair is assumed to have already chosen a
-// readable one, same as any other truecolor terminal.
+// passes straight through instead of collapsing onto a monochrome ramp. An
+// app choosing its own direct RGB pair is assumed to have already chosen a
+// readable one, same as any other truecolor terminal; only a pair made of
+// theme colors gets a contrast floor (see readableFg).
 func trueColorCell(attr screen.Attr, cfg config.Config) (fg, bg [3]float32) {
 	fg, bg = cfg.Colors.DefaultFg, cfg.Colors.DefaultBg
 	if attr.FgSet {
@@ -205,13 +205,94 @@ func trueColorCell(attr screen.Attr, cfg config.Config) (fg, bg [3]float32) {
 	if attr.Invisible {
 		return bg, bg
 	}
+	if isThemePair(attr) {
+		fg = readableFg(fg, bg, minContrast(attr), cfg)
+	}
 	if attr.Bold {
-		fg = boost3(fg, 0.15)
+		fg = emphasize(fg, bg)
 	}
 	if attr.Dim {
-		fg = scale3(fg, 0.6)
+		fg = mixRGB(fg, bg, 0.4)
 	}
 	return fg, bg
+}
+
+// minContrast is the lowest contrast ratio (WCAG) readableFg lets a
+// pair of theme colors keep. A light theme's palette is dark on purpose,
+// so a pair an app picks for a dark terminal (tmux's black on yellow
+// selection, white on blue) can land dark on dark. A highlight (a cell
+// with its own bg) gets the text level 4.5; plain text gets 3, so a
+// dark theme's faint grays (comments, autosuggestions) stay faint.
+func minContrast(attr screen.Attr) float32 {
+	if attr.BgSet || attr.Reverse {
+		return 4.5
+	}
+	return 3
+}
+
+// isThemePair reports whether both of the cell's colors come from the
+// theme (a palette index or the default), not a direct RGB the app chose.
+func isThemePair(attr screen.Attr) bool {
+	isThemeFg := !attr.FgSet || attr.FgIndexed
+	isThemeBg := !attr.BgSet || attr.BgIndexed
+	return isThemeFg && isThemeBg
+}
+
+// readableFg keeps fg when it reads on bg. Else it moves fg toward
+// contrastTarget, only as far as least asks, so the hue mostly stays.
+func readableFg(fg, bg [3]float32, least float32, cfg config.Config) [3]float32 {
+	if contrastRatio(fg, bg) >= least {
+		return fg
+	}
+	target := contrastTarget(bg, least, cfg)
+	low, high := float32(0), float32(1)
+	for range 8 {
+		t := (low + high) / 2
+		if contrastRatio(mixRGB(fg, target, t), bg) >= least {
+			high = t
+		} else {
+			low = t
+		}
+	}
+	return mixRGB(fg, target, high)
+}
+
+// contrastTarget is the color readableFg moves toward: the theme's
+// default fg or bg, whichever stands out more against bg, or pure black
+// or white when even that one cannot reach least (a mid-tone bg).
+func contrastTarget(bg [3]float32, least float32, cfg config.Config) [3]float32 {
+	target := cfg.Colors.DefaultFg
+	if contrastRatio(cfg.Colors.DefaultBg, bg) > contrastRatio(target, bg) {
+		target = cfg.Colors.DefaultBg
+	}
+	if contrastRatio(target, bg) >= least {
+		return target
+	}
+	black, white := [3]float32{0, 0, 0}, [3]float32{1, 1, 1}
+	if contrastRatio(black, bg) > contrastRatio(white, bg) {
+		return black
+	}
+	return white
+}
+
+// contrastRatio is the WCAG contrast ratio of two linear-light colors,
+// 1 (same) to 21 (black on white).
+func contrastRatio(a, b [3]float32) float32 {
+	la, lb := relativeLuminance(a), relativeLuminance(b)
+	return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+}
+
+func relativeLuminance(c [3]float32) float32 {
+	return 0.2126*c[0] + 0.7152*c[1] + 0.0722*c[2]
+}
+
+// emphasize is Bold's color nudge: brighter on a dark background,
+// darker on a light one, so bold text always gains contrast.
+func emphasize(fg, bg [3]float32) [3]float32 {
+	if relativeLuminance(bg) > relativeLuminance(fg) {
+		return scale3(fg, 0.7)
+	}
+	return boost3(fg, 0.15)
 }
 
 // underlineColor is what an underline decoration (see cellpass.go's
@@ -254,8 +335,8 @@ func sourceRGB(indexed bool, idx int8, direct [3]float32) [3]float32 {
 	return direct
 }
 
-// boost3/scale3 are trueColorCell's RGB analogues of fgIntensity's
-// Bold/Dim nudges on the monochrome ramp.
+// boost3/scale3 are emphasize's RGB analogues of fgIntensity's Bold
+// nudge on the monochrome ramp.
 func boost3(c [3]float32, amt float32) [3]float32 {
 	return [3]float32{min32(1, c[0]+amt), min32(1, c[1]+amt), min32(1, c[2]+amt)}
 }
