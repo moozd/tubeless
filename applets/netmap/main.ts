@@ -4,13 +4,13 @@
 //
 // Each remote host is an arc from here to its place, with dashes that
 // move in the direction of the connection: out from here, or in to a
-// port that listens here. The map is tilted back and moves slowly.
+// port that listens here. The map faces you, flat like a page.
 // Places come from the DB-IP City Lite database; the first run
 // downloads it (about 60 MB). Home is the place of the time zone,
 // or --home.
 //
-// Keys: j/k select a host, g/G first/last, f all/out/in, p pause the
-// motion, q quit.
+// Keys: j/k select a host (its label shows), g/G first/last, f all/out/in,
+// p pause the motion, q quit.
 import { feature, mesh } from 'topojson-client';
 import type { GeometryCollection, Topology } from 'topojson-specification';
 import world from 'world-atlas/countries-110m.json';
@@ -32,26 +32,20 @@ interface Host {
 interface Point {
 	x: number;
 	y: number;
-	depth: number;
 }
 
 const pollEvery = 1000;
-const tilt = (52 * Math.PI) / 180;
-const swayAngle = (6 * Math.PI) / 180;
-const swayPeriod = 40000;
-const camera = 3.2;
 const latTop = 84;
 const latBottom = -58;
 const arcSteps = 48;
 const dash = [6, 6];
 // arcRoom is the height above the map the highest arc may reach.
-const arcRoom = 0.25;
+const arcRoom = 0.08;
 
 const canvas = tubeless.canvas;
 const ctx = canvas.getContext('2d')!;
-const list = el('div', 'list');
 const status = el('div', 'status');
-document.body.append(list, status);
+document.body.append(status);
 
 const topology = world as unknown as Topology<{ countries: GeometryCollection; land: GeometryCollection }>;
 const landRings = toRings(feature(topology, topology.objects.land));
@@ -95,9 +89,8 @@ function toRings(collection: GeoJSON.FeatureCollection | GeoJSON.Feature): Ring[
 	});
 }
 
-// Projection: the map is a plane, lon -180..180 to x -1..1, with north
-// away from the viewer. It turns a little around its center (sway) and
-// tilts back, with perspective.
+// Projection: equirectangular, lon -180..180 to x -1..1, north up. An
+// arc's height lifts it up on the page.
 
 function color(index: number): string {
 	return tubeless.theme.palette[index] ?? tubeless.theme.fg;
@@ -112,29 +105,17 @@ function planeY(lat: number): number {
 	return (lat - mid) / 180;
 }
 
-function sway(): number {
-	return Math.sin((motionTime / swayPeriod) * 2 * Math.PI) * swayAngle;
-}
-
-// view fits the projected map into the pane, left of the list, with
+// view fits the projected map into the pane, with
 // room above it for the arcs. It is computed once per frame.
 let view = { scale: 1, x: 0, y: 0 };
 
 function project(lon: number, lat: number, height = 0): Point {
 	const p = projectRaw(lon, lat, height);
-	return { x: view.x + p.x * view.scale, y: view.y - p.y * view.scale, depth: p.depth };
+	return { x: view.x + p.x * view.scale, y: view.y - p.y * view.scale };
 }
 
 function projectRaw(lon: number, lat: number, height: number): Point {
-	const a = sway();
-	const x0 = planeX(lon);
-	const y0 = planeY(lat);
-	const x = x0 * Math.cos(a) - y0 * Math.sin(a);
-	const y = x0 * Math.sin(a) + y0 * Math.cos(a);
-	const up = y * Math.cos(tilt) + height * Math.sin(tilt);
-	const depth = y * Math.sin(tilt) - height * Math.cos(tilt);
-	const scale = camera / (camera + depth);
-	return { x: x * scale, y: up * scale, depth };
+	return { x: planeX(lon), y: planeY(lat) + height };
 }
 
 function fitView() {
@@ -144,7 +125,7 @@ function fitView() {
 	const right = Math.max(...corners.map((c) => c.x));
 	const top = Math.max(...corners.map((c) => c.y)) + arcRoom;
 	const bottom = Math.min(...corners.map((c) => c.y));
-	const width = canvas.width - listWidth() - 2 * margin();
+	const width = canvas.width - 2 * margin();
 	const height = canvas.height - statusHeight() - 2 * margin();
 	const scale = Math.min(width / (right - left), height / (top - bottom));
 	view = {
@@ -160,10 +141,6 @@ function margin(): number {
 
 function statusHeight(): number {
 	return status.offsetHeight * devicePixelRatio;
-}
-
-function listWidth(): number {
-	return list.offsetWidth * devicePixelRatio;
 }
 
 // Drawing
@@ -274,7 +251,7 @@ function drawArcs() {
 
 function arcPoints(from: NetPlace, to: NetPlace): Point[] {
 	const distance = Math.hypot(planeX(to.lon) - planeX(from.lon), planeY(to.lat) - planeY(from.lat));
-	const lift = 0.04 + distance * 0.22;
+	const lift = 0.03 + distance * 0.12;
 	return Array.from({ length: arcSteps + 1 }, (_, k) => {
 		const t = k / arcSteps;
 		const lon = from.lon + (to.lon - from.lon) * t;
@@ -361,7 +338,11 @@ function drawLabel(host: Host, at: Point) {
 	const size = (tubeless.theme.font.size || 14) * devicePixelRatio;
 	ctx.font = `${size}px ${tubeless.theme.font.family}`;
 	ctx.fillStyle = tubeless.theme.fg;
-	ctx.fillText(`${host.ip}  ${placeName(host.place)}`, at.x + size * 0.8, at.y - size * 0.6);
+	const text = `${host.ip}  ${placeName(host.place)}`;
+	const width = ctx.measureText(text).width;
+	const isRoomRight = at.x + size * 0.8 + width < canvas.width;
+	const x = isRoomRight ? at.x + size * 0.8 : at.x - size * 0.8 - width;
+	ctx.fillText(text, x, at.y - size * 0.6);
 }
 
 // Hosts
@@ -405,33 +386,10 @@ function placeName(place?: NetPlace): string {
 	return [place.city, place.countryCode].filter(Boolean).join(', ');
 }
 
-// The list and the status line
+// The status line
 
-function renderList() {
-	const shown = visibleHosts();
-	selected = Math.min(selected, Math.max(shown.length - 1, 0));
-	list.replaceChildren(...shown.map((host, i) => hostRow(host, i === selected)));
-	list.querySelector('.selected')?.scrollIntoView({ block: 'nearest' });
-}
-
-function hostRow(host: Host, isSelected: boolean): HTMLElement {
-	const row = el('div', `row ${host.direction}`);
-	row.classList.toggle('selected', isSelected);
-	row.classList.toggle('gone', host.isGone);
-	const arrow = host.direction === 'out' ? '↑' : '↓';
-	const ports = [...new Set(host.conns.map((c) => c.remotePort))].slice(0, 3).join(',');
-	const processes = [...new Set(host.conns.map((c) => c.process).filter(Boolean))].join(',');
-	row.append(span('arrow', arrow), span('ip', host.ip), span('port', `:${ports}`));
-	row.append(span('place', placeName(host.place)), span('process', processes));
-	if (host.conns.length > 1) row.append(span('count', `×${host.conns.length}`));
-	return row;
-}
-
-function span(className: string, text: string): HTMLSpanElement {
-	const node = document.createElement('span');
-	node.className = className;
-	node.textContent = text;
-	return node;
+function clampSelection() {
+	selected = Math.min(selected, Math.max(visibleHosts().length - 1, 0));
 }
 
 function formatRate(bytes: number): string {
@@ -491,7 +449,7 @@ async function poll() {
 		console.error('netmap:', err);
 		message = `cannot list connections: ${err instanceof Error ? err.message : err}`;
 	}
-	renderList();
+	clampSelection();
 	updateStatus();
 	tubeless.setText(textView());
 }
@@ -514,7 +472,7 @@ addEventListener('keydown', (e) => {
 	if (!action) return;
 	e.preventDefault();
 	action();
-	renderList();
+	clampSelection();
 	updateStatus();
 });
 
