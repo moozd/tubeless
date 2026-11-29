@@ -13,7 +13,7 @@ func TestStateSurvivesANewServer(t *testing.T) {
 	if r := s.Serve(3, PageURL(7)+"api/state?key=book", "POST", []byte(`{"chapter":6}`)); r.Status != 200 {
 		t.Fatalf("set state = %d %q", r.Status, r.Body)
 	}
-	next := NewServer(stateDir)
+	next := NewServer(stateDir, nil)
 	next.Add(Instance{ID: 8, Name: "t", Dir: dir, Cwd: dir})
 	next.BindBrowser(8, 4)
 	r := next.Serve(4, PageURL(8)+"api/state?key=book", "GET", nil)
@@ -61,13 +61,13 @@ func TestStateRejectsBadInput(t *testing.T) {
 }
 
 func TestStateFileNeedsSafeName(t *testing.T) {
-	s := NewServer(t.TempDir())
+	s := NewServer(t.TempDir(), nil)
 	for _, name := range []string{"", "../x", "a/b", ".hidden"} {
 		if _, err := s.stateFile(name); err == nil {
 			t.Fatalf("name %q was accepted", name)
 		}
 	}
-	if _, err := NewServer("").stateFile("t"); err == nil {
+	if _, err := NewServer("", nil).stateFile("t"); err == nil {
 		t.Fatal("empty state dir was accepted")
 	}
 }

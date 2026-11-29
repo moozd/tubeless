@@ -132,6 +132,9 @@ const tubeless = {
 	async writeFile(path, data) {
 		await call('write?path=' + encodeURIComponent(path), {method: 'POST', body: data});
 	},
+	async net() {
+		return (await call('net')).json();
+	},
 	async loadState(key) {
 		const r = await call('state?key=' + encodeURIComponent(key));
 		const value = await r.json();

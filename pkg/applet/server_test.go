@@ -21,7 +21,7 @@ func newTestApplet(t *testing.T, files map[string]string, args []string) (*Serve
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewServer(t.TempDir())
+	s := NewServer(t.TempDir(), nil)
 	s.Add(Instance{ID: 7, Name: "t", Dir: dir, Args: args, Cwd: dir, Manifest: m})
 	s.BindBrowser(7, 3)
 	return s, dir

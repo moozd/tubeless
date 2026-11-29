@@ -16,6 +16,7 @@ import (
 	"github.com/moozd/tubeless/pkg/applet"
 	"github.com/moozd/tubeless/pkg/applet/cef"
 	"github.com/moozd/tubeless/pkg/config"
+	"github.com/moozd/tubeless/pkg/netwatch"
 	"github.com/moozd/tubeless/pkg/render"
 	"github.com/moozd/tubeless/pkg/screen"
 )
@@ -99,6 +100,11 @@ func appletStateDir() string {
 	return filepath.Join(xdgDir("XDG_STATE_HOME", ".local", "state"), "tubeless", "applets")
 }
 
+// geoDir holds the IP geolocation database of the netmap applet.
+func geoDir() string {
+	return filepath.Join(xdgDir("XDG_DATA_HOME", ".local", "share"), "tubeless", "geo")
+}
+
 func xdgDir(env string, fallback ...string) string {
 	if dir := os.Getenv(env); dir != "" {
 		return dir
@@ -123,7 +129,7 @@ func startAppletHost(background [3]float32, requests <-chan []byte) *appletHost 
 	}
 	h := &appletHost{background: argb(background), requests: requests}
 	h.applets = make(map[int]*openApplet)
-	h.server = applet.NewServer(appletStateDir())
+	h.server = applet.NewServer(appletStateDir(), netwatch.New(geoDir()))
 	h.input.scanOffset = scancodeOffset()
 	return h
 }

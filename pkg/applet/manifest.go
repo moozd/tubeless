@@ -39,12 +39,25 @@ type Manifest struct {
 type Permissions struct {
 	Read  Access `toml:"read"`
 	Write Access `toml:"write"`
+	// Network "connections" lets the applet list the network
+	// connections of this computer (tubeless.net()).
+	Network Network `toml:"network"`
 }
+
+// Network is what an applet may know about the network.
+type Network string
+
+const (
+	// NetworkNone allows nothing; it is the default.
+	NetworkNone Network = "none"
+	// NetworkConnections allows the list of connections and rates.
+	NetworkConnections Network = "connections"
+)
 
 // LoadManifest reads dir/applet.toml. A missing file gives the
 // defaults: read the files named in args, write nothing.
 func LoadManifest(dir string) (Manifest, error) {
-	m := Manifest{Permissions: Permissions{Read: AccessArgs, Write: AccessNone}}
+	m := Manifest{Permissions: Permissions{Read: AccessArgs, Write: AccessNone, Network: NetworkNone}}
 	data, err := os.ReadFile(filepath.Join(dir, "applet.toml"))
 	if errors.Is(err, os.ErrNotExist) {
 		return m, nil
@@ -57,6 +70,9 @@ func LoadManifest(dir string) (Manifest, error) {
 	}
 	if !m.Permissions.Read.isValid() || !m.Permissions.Write.isValid() {
 		return m, fmt.Errorf("applet.toml: read and write must be none, args, dirs or all")
+	}
+	if m.Permissions.Network != NetworkNone && m.Permissions.Network != NetworkConnections {
+		return m, fmt.Errorf("applet.toml: network must be none or connections")
 	}
 	return m, nil
 }

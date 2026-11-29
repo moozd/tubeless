@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/moozd/tubeless/pkg/netwatch"
 )
 
 // hostPrefix starts the URL host of every applet page: an applet with
@@ -63,13 +65,17 @@ type Server struct {
 	// stateDir holds one state file per applet (see stateAPI).
 	stateDir string
 	stateMu  sync.Mutex
+	// net answers tubeless.net(); nil turns it off.
+	net *netwatch.Watcher
 }
 
 // NewServer returns a server with no applets. Applets keep their state
-// in stateDir; an empty stateDir turns applet state off.
-func NewServer(stateDir string) *Server {
+// in stateDir; an empty stateDir turns applet state off. net lists the
+// network connections for applets that may see them; nil turns it off.
+func NewServer(stateDir string, net *netwatch.Watcher) *Server {
 	return &Server{
 		stateDir:  stateDir,
+		net:       net,
 		instances: make(map[int]*Instance),
 		bundles:   newBundler(),
 		exits:     make(chan Exit, 16),
@@ -231,6 +237,8 @@ func (s *Server) serveAPI(inst Instance, u *url.URL, method string, body []byte)
 		return writeFileAPI(inst, u.Query().Get("path"), body)
 	case "/api/exit":
 		return s.exitAPI(inst, body)
+	case "/api/net":
+		return s.netAPI(inst)
 	case "/api/text":
 		return s.textAPI(inst, method, body)
 	case "/api/state":
