@@ -8,13 +8,14 @@
 // with no place (LAN, or not in the database) sit in a ring around
 // home. Places come from the DB-IP City Lite database; the first run
 // downloads it (about 60 MB). Home is the place of the time zone,
-// or --home.
+// or --home. The view zooms to fit home and all shown hosts, and
+// eases to a new fit when hosts come or go.
 //
 // The map is drawn once per size or theme into its own layer; a frame
 // copies that layer and draws only the arcs, at most 30 times a second.
 //
 // Keys: j/k select a host (its label shows), g/G first/last, f all/out/in,
-// p pause the motion, q quit.
+// z fit hosts/full world, p pause the motion, q quit.
 import { feature, mesh } from 'topojson-client';
 import type { GeometryCollection, Topology } from 'topojson-specification';
 import world from 'world-atlas/countries-110m.json';
@@ -43,6 +44,14 @@ interface Point {
 	y: number;
 }
 
+// Bounds is a box on the plane, y up.
+interface Bounds {
+	left: number;
+	right: number;
+	top: number;
+	bottom: number;
+}
+
 const pollEvery = 1000;
 const latTop = 84;
 const latBottom = -58;
@@ -53,6 +62,13 @@ const ringRadius = 7;
 const dash = [6, 6];
 // arcRoom is the height above the map the highest arc may reach.
 const arcRoom = 0.08;
+// A fit is at least minSpan wide and high (about 36 degrees), with
+// zoomPad of its size added on each side.
+const minSpan = 0.2;
+const zoomPad = 0.12;
+// zoomEase is the time in ms the view takes to go most of the way
+// to a new fit.
+const zoomEase = 250;
 
 const canvas = tubeless.canvas;
 const ctx = canvas.getContext('2d')!;
@@ -69,6 +85,8 @@ const home = parseHome(tubeless.args);
 let filter: Filter = 'all';
 let selected = 0;
 let isPaused = false;
+let isWorldView = false;
+let shownBounds: Bounds | undefined;
 let motionTime = 0;
 let lastFrame = performance.now();
 let mapLayer: OffscreenCanvas | undefined;
@@ -126,19 +144,74 @@ function project(lon: number, lat: number, height = 0): Point {
 	return { x: view.x + planeX(lon) * view.scale, y: view.y - (planeY(lat) + height) * view.scale };
 }
 
-function fitView() {
-	const left = planeX(-180);
-	const right = planeX(180);
-	const top = planeY(latTop) + arcRoom;
-	const bottom = planeY(latBottom);
+function worldBounds(): Bounds {
+	return { left: planeX(-180), right: planeX(180), top: planeY(latTop) + arcRoom, bottom: planeY(latBottom) };
+}
+
+function fitView(bounds: Bounds) {
 	const width = canvas.width - 2 * margin();
 	const height = canvas.height - statusHeight() - 2 * margin();
-	const scale = Math.min(width / (right - left), height / (top - bottom));
+	const scale = Math.min(width / (bounds.right - bounds.left), height / (bounds.top - bounds.bottom));
 	view = {
 		scale,
-		x: margin() + width / 2 - ((left + right) / 2) * scale,
-		y: margin() + height / 2 + ((top + bottom) / 2) * scale,
+		x: margin() + width / 2 - ((bounds.left + bounds.right) / 2) * scale,
+		y: margin() + height / 2 + ((bounds.top + bounds.bottom) / 2) * scale,
 	};
+}
+
+// Zoom
+
+// targetBounds fits home, every shown host and the tops of their arcs.
+function targetBounds(): Bounds {
+	const from = origin();
+	if (isWorldView || !from) return worldBounds();
+	const points = visibleHosts().flatMap((host) => arcExtent(from, spot(host, from)));
+	points.push({ x: planeX(from.lon), y: planeY(from.lat) });
+	const xs = points.map((p) => p.x);
+	const ys = points.map((p) => p.y);
+	const [left, right] = widen(Math.min(...xs), Math.max(...xs));
+	const [bottom, top] = widen(Math.min(...ys), Math.max(...ys));
+	return clampToWorld({ left, right, top, bottom });
+}
+
+// arcExtent is the end and the top of an arc, on the plane.
+function arcExtent(from: NetPlace, to: NetPlace): Point[] {
+	const end = { x: planeX(to.lon), y: planeY(to.lat) };
+	const middle = { x: (planeX(from.lon) + end.x) / 2, y: (planeY(from.lat) + end.y) / 2 };
+	return [end, { x: middle.x, y: middle.y + arcLift(from, to) }];
+}
+
+function widen(low: number, high: number): [number, number] {
+	const half = Math.max((high - low) * (1 + 2 * zoomPad), minSpan) / 2;
+	const middle = (low + high) / 2;
+	return [middle - half, middle + half];
+}
+
+// clampToWorld moves a box back onto the world, and cuts it to the
+// world where it is larger.
+function clampToWorld(b: Bounds): Bounds {
+	const w = worldBounds();
+	const dx = Math.max(w.left - b.left, 0) - Math.max(b.right - w.right, 0);
+	const dy = Math.max(w.bottom - b.bottom, 0) - Math.max(b.top - w.top, 0);
+	return {
+		left: Math.max(b.left + dx, w.left),
+		right: Math.min(b.right + dx, w.right),
+		top: Math.min(b.top + dy, w.top),
+		bottom: Math.max(b.bottom + dy, w.bottom),
+	};
+}
+
+// easeBounds moves the shown box toward the target, and snaps to it
+// when close, so the view (and the map layer) stops changing.
+function easeBounds(step: number): Bounds {
+	const target = targetBounds();
+	const from = shownBounds ?? target;
+	const t = 1 - Math.exp(-step / zoomEase);
+	const mix = (k: keyof Bounds) => from[k] + (target[k] - from[k]) * t;
+	const next = { left: mix('left'), right: mix('right'), top: mix('top'), bottom: mix('bottom') };
+	const isClose = (Object.keys(next) as (keyof Bounds)[]).every((k) => Math.abs(next[k] - target[k]) < 1e-4);
+	shownBounds = isClose ? target : next;
+	return shownBounds;
 }
 
 function viewKey(): string {
@@ -161,7 +234,7 @@ function frame(now: number) {
 	if (step < frameEvery) return;
 	lastFrame = now;
 	if (!isPaused) motionTime += step;
-	fitView();
+	fitView(easeBounds(step));
 	ctx.setTransform(1, 0, 0, 1, 0, 0);
 	ctx.clearRect(0, 0, canvas.width, canvas.height);
 	ctx.drawImage(currentMapLayer(), 0, 0);
@@ -286,8 +359,7 @@ function arcOf(host: Host, from: NetPlace): Point[] {
 	const to = spot(host, from);
 	const key = `${viewKey()}:${from.lat},${from.lon}:${to.lat},${to.lon}`;
 	if (host.arcKey === key) return host.arc;
-	const distance = Math.hypot(planeX(to.lon) - planeX(from.lon), planeY(to.lat) - planeY(from.lat));
-	const lift = 0.01 + distance * 0.12;
+	const lift = arcLift(from, to);
 	host.arc = Array.from({ length: arcSteps + 1 }, (_, k) => {
 		const t = k / arcSteps;
 		const lon = from.lon + (to.lon - from.lon) * t;
@@ -296,6 +368,11 @@ function arcOf(host: Host, from: NetPlace): Point[] {
 	});
 	host.arcKey = key;
 	return host.arc;
+}
+
+function arcLift(from: NetPlace, to: NetPlace): number {
+	const distance = Math.hypot(planeX(to.lon) - planeX(from.lon), planeY(to.lat) - planeY(from.lat));
+	return 0.01 + distance * 0.12;
 }
 
 function drawArc(from: NetPlace, host: Host, isSelected: boolean) {
@@ -512,6 +589,7 @@ function updateStatus() {
 		`↓ ${formatRate(snapshot.rxRate)}  ↑ ${formatRate(snapshot.txRate)}`,
 		`from ${where?.city ?? 'unknown (use --home)'}`,
 		filter === 'all' ? '' : `only ${filter}`,
+		isWorldView ? 'world' : '',
 		isPaused ? 'paused' : '',
 		geoText(snapshot.geo) || message,
 		snapshot.attribution,
@@ -553,6 +631,7 @@ const keys: Record<string, () => void> = {
 	G: () => (selected = visibleHosts().length - 1),
 	f: () => (filter = filter === 'all' ? 'out' : filter === 'out' ? 'in' : 'all'),
 	p: () => (isPaused = !isPaused),
+	z: () => (isWorldView = !isWorldView),
 	q: () => tubeless.exit(0, ''),
 };
 
