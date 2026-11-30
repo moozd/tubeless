@@ -112,6 +112,9 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "ssh-integration" {
 		runSSHIntegration(os.Args[2:])
 	}
+	if len(os.Args) > 1 && os.Args[1] == "completion" {
+		runCompletion(os.Args[2:])
+	}
 
 	startSessionLog()
 

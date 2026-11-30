@@ -25,6 +25,9 @@ LDFLAGS = -X main.version=$(VERSION)
 # install, e.g. `sudo make install PREFIX=/usr/local`.
 PREFIX ?= $(HOME)/.local
 BIN_INSTALL_DIR = $(PREFIX)/bin
+# ZSH_COMPLETION_DIR is where install writes _tubeless: the oh-my-zsh
+# completion folder when $ZSH is set (it is in fpath), else the XDG one.
+ZSH_COMPLETION_DIR ?= $(if $(ZSH),$(ZSH)/cache/completions,$(PREFIX)/share/zsh/site-functions)
 DESKTOP_DIR = $(PREFIX)/share/applications
 ICON_DIR = $(PREFIX)/share/icons/hicolor/scalable/apps
 
@@ -263,6 +266,8 @@ install-linux: tubeless tubeless-config
 	else \
 	    echo "npm not found: applets not installed (applets-dist needs node)"; \
 	fi
+	@mkdir -p $(ZSH_COMPLETION_DIR)
+	$(BIN_DIR)/$(BINARY_NAME) completion zsh > $(ZSH_COMPLETION_DIR)/_tubeless
 	cp packaging/icon.svg $(ICON_DIR)/tubeless.svg
 	sed -e 's|__EXEC__|$(BIN_INSTALL_DIR)/$(BINARY_NAME)|' \
 	    -e 's|__ICON__|tubeless|' \
@@ -273,6 +278,7 @@ install-linux: tubeless tubeless-config
 	    gtk-update-icon-cache -f -t $(PREFIX)/share/icons/hicolor 2>/dev/null || true
 	@echo "Installed $(BINARY_NAME) + tubeless-config to $(BIN_INSTALL_DIR)"
 	@echo "Installed desktop entry to $(DESKTOP_DIR)/tubeless.desktop"
+	@echo "Installed zsh completion to $(ZSH_COMPLETION_DIR)/_tubeless"
 	@echo "Now run, as your own user (not via sudo): tubeless ssh-integration install"
 	@echo "  so ssh from inside tubeless forwards its terminfo entry to remote hosts."
 	@echo "Your config at ~/.config/tubeless/config.toml is untouched."
@@ -280,6 +286,7 @@ install-linux: tubeless tubeless-config
 uninstall-linux:
 	rm -f $(BIN_INSTALL_DIR)/$(BINARY_NAME) $(BIN_INSTALL_DIR)/tubeless-config $(BIN_INSTALL_DIR)/tubeless-cef-helper
 	rm -rf $(PREFIX)/share/tubeless/applets
+	rm -f $(ZSH_COMPLETION_DIR)/_tubeless
 	rm -f $(DESKTOP_DIR)/tubeless.desktop
 	rm -f $(ICON_DIR)/tubeless.svg
 	@command -v update-desktop-database >/dev/null 2>&1 && \

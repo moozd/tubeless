@@ -274,10 +274,21 @@ while tmux gives it focus. Your tmux prefix continues to go to tmux.
 An applet is a folder in `~/.config/tubeless/applets/<name>/`. An
 applet there replaces the installed applet with the same name.
 `tubeless exec --list` shows every applet, with its title and source.
+`tubeless exec <applet> --help` (or `-h`) shows the applet's usage,
+flags and keys. tubeless prints it from the `help` in `applet.toml`;
+the applet does not start and never sees `--help`. Every applet must
+have `help`: `tubeless exec --list` warns when one has none, and a
+test checks the built-in applets.
+
+For zsh completion of the commands, the applet names and their
+files, `make install` writes `_tubeless` into the oh-my-zsh completion
+folder (or `~/.local/share/zsh/site-functions`; set
+`ZSH_COMPLETION_DIR` to change it). Elsewhere, put the output of
+`tubeless completion zsh` in a folder in your `fpath`.
 
 ```
 main.ts          # or main.tsx, main.js, main.jsx
-applet.toml      # optional: title, permissions, static files
+applet.toml      # title, help, permissions, static files
 package.json     # optional: npm packages, installed in the folder
 index.html       # optional: replaces the built-in page
 ```
@@ -302,6 +313,19 @@ do not compile it. The global `tubeless` object gives:
 - `exit(code, output)`: closes the applet, prints `output` in the pane
   and sets the exit code of `tubeless exec`
 - `on('resize' | 'focus' | 'blur' | 'theme', fn)`
+
+`help` in `applet.toml` is the text `--help` prints:
+
+```toml
+title = "Network map"
+help = '''
+usage: tubeless exec netmap [--home LAT,LON]
+
+The network connections of this computer on a world map.
+
+Keys: j/k select a host, q quit.
+'''
+```
 
 `applet.toml` limits file access. By default, an applet reads only
 the files in its args and writes nothing:
