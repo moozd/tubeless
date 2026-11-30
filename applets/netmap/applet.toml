@@ -1,4 +1,17 @@
 title = "Network map"
+help = '''
+usage: tubeless exec netmap [--home LAT,LON]
+
+The network connections of this computer on a world map. Each remote
+host is an arc from home, with dashes that move out or in. The view
+zooms to fit home and all shown hosts. The first run downloads the
+DB-IP City Lite database (about 60 MB).
+
+  --home LAT,LON   home position (default: the place of the time zone)
+
+Keys: j/k select a host, g/G first/last, f all/out/in, z fit hosts/
+full world, p pause the motion, q quit.
+'''
 
 [permissions]
 read = "none"

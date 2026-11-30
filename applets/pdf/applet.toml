@@ -1,4 +1,16 @@
 title = "PDF"
+help = '''
+usage: tubeless exec pdf <file.pdf> [--page N] [--no-recolor]
+
+A PDF reader. Pages use the terminal's own colors.
+
+  --page N       open at page N
+  --no-recolor   show the pages in their own colors
+
+Keys: j/k scroll, d/u half page, space/b full page, g/G first/last
+page, +/- zoom, 0 fit width, / find text, n/N next/previous match,
+Esc clear the matches, q quit (prints file:page).
+'''
 
 # Loaded at run time, outside the bundle.
 static = [

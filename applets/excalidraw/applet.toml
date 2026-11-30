@@ -1,4 +1,13 @@
 title = "Excalidraw"
+help = '''
+usage: tubeless exec excalidraw <file.excalidraw | file.excalidraw.md>
+
+Edit an Excalidraw drawing. Obsidian .excalidraw.md files keep their
+markdown; only the drawing block changes. A missing file starts an
+empty drawing, made on the first save.
+
+Keys: Ctrl+S save, Ctrl+Q quit (prints the file name).
+'''
 
 # Excalidraw loads its fonts from EXCALIDRAW_ASSET_PATH at run time.
 static = ["node_modules/@excalidraw/excalidraw/dist/prod/fonts"]

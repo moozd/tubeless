@@ -81,11 +81,15 @@ func appletNames(dir string) ([]string, error) {
 }
 
 // appletTitle is the title in applet.toml, or the name without one.
+// A missing help goes to warn too: every applet must answer --help.
 func appletTitle(name, dir string, warn io.Writer) string {
 	m, err := applet.LoadManifest(dir)
 	if err != nil {
 		fmt.Fprintf(warn, "tubeless exec: applet %s: %v\n", name, err)
 		return name
+	}
+	if !m.HasHelp() {
+		fmt.Fprintf(warn, "tubeless exec: applet %s has no help in applet.toml\n", name)
 	}
 	if m.Title == "" {
 		return name

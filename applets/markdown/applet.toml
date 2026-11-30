@@ -1,4 +1,15 @@
 title = "Markdown"
+help = '''
+usage: tubeless exec markdown <file.md>
+
+GitHub-flavored markdown with highlighted code, in the terminal's font
+and colors. The page follows the file when you save it. Obsidian notes
+work: front matter is hidden, [[links]] and ![[images]] resolve.
+
+Keys: j/k scroll, d/u half page, space/b full page, g/G top/bottom,
+/ find, n/N next/previous, Backspace back after a link, q quit
+(prints the file shown). Click a link to a .md file to open it.
+'''
 
 [permissions]
 # dirs: images and linked notes next to the file.

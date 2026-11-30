@@ -1,1 +1,9 @@
 title = "Demo"
+help = '''
+usage: tubeless exec demo [file]
+
+A WebGL shader in the terminal's colors, plus a bridge check: it shows
+the args, the working folder, the last key and the text of [file].
+
+Keys: q quit.
+'''

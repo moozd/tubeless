@@ -1,4 +1,17 @@
 title = "Presentation"
+help = '''
+usage: tubeless exec pptx <deck.pptx> [--slide N]
+
+A PowerPoint deck: slides one under the other, each scaled to fit the
+pane, in the terminal's font and colors. Charts and diagrams show as a
+labelled box. Legacy .ppt files are not supported.
+
+  --slide N   open at slide N
+
+Keys: j/k scroll, d/u half page, space/b full page, ]/[ next/previous
+slide, g/G first/last slide, / find, n/N next/previous, q quit
+(prints file:slide).
+'''
 
 [permissions]
 read = "args"

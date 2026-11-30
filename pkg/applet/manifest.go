@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/pelletier/go-toml/v2"
 )
@@ -26,7 +27,11 @@ const (
 
 // Manifest is an applet's optional applet.toml.
 type Manifest struct {
-	Title       string      `toml:"title"`
+	Title string `toml:"title"`
+	// Help is what `tubeless exec <applet> --help` prints: the usage
+	// line, what the applet does, its flags and keys. Every applet must
+	// have it (see HasHelp).
+	Help        string      `toml:"help"`
 	Permissions Permissions `toml:"permissions"`
 	// Static lists files and folders, relative to the applet folder,
 	// that the page loads at run time outside its bundle (a worker, a
@@ -75,6 +80,11 @@ func LoadManifest(dir string) (Manifest, error) {
 		return m, fmt.Errorf("applet.toml: network must be none or connections")
 	}
 	return m, nil
+}
+
+// HasHelp reports whether the applet has help text for --help.
+func (m Manifest) HasHelp() bool {
+	return strings.TrimSpace(m.Help) != ""
 }
 
 func (a Access) isValid() bool {

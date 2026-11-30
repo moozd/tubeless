@@ -41,12 +41,19 @@ const (
 
 func runExec(args []string) {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: tubeless exec <applet> [args...]")
-		fmt.Fprintln(os.Stderr, "       tubeless exec --list")
+		fmt.Fprint(os.Stderr, execUsage)
 		os.Exit(2)
 	}
-	if args[0] == "--list" || args[0] == "-l" {
+	switch args[0] {
+	case "--list", "-l":
 		listAndExit()
+	case "--help", "-h":
+		exitWith(printExecHelp(os.Stdout))
+	case "--names":
+		exitWith(printAppletNames(os.Stdout))
+	}
+	if isHelpArg(args[1:]) {
+		exitWith(printAppletHelp(os.Stdout, args[0]))
 	}
 	code, output, err := execApplet(args[0], args[1:])
 	if err != nil {

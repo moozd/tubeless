@@ -1,4 +1,14 @@
 title = "Image"
+help = '''
+usage: tubeless exec image <file>...
+
+An image viewer: PNG, JPEG, GIF (animated too), WebP, AVIF, SVG, BMP
+and ICO.
+
+Keys: n/p or arrows next/previous file, g/G first/last, +/- zoom,
+0 fit, 1 actual size, h/j/k/l pan, r/R rotate, q quit (prints the
+file shown). The wheel zooms at the pointer; drag to pan.
+'''
 
 [permissions]
 read = "args"

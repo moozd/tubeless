@@ -1,4 +1,16 @@
 title = "E-book"
+help = '''
+usage: tubeless exec epub <book.epub> [--chapter N]
+
+An e-book: all chapters as one long page in the terminal's font and
+colors. The book opens where you stopped reading it last time.
+
+  --chapter N   open at chapter N
+
+Keys: j/k scroll, d/u half page, space/b full page, g/G start/end,
+]/[ next/previous chapter, / find, n/N next/previous, q quit
+(prints file:chapter).
+'''
 
 [permissions]
 read = "args"
