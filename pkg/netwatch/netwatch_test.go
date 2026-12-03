@@ -1,6 +1,7 @@
 package netwatch
 
 import (
+	"encoding/json"
 	"net/netip"
 	"strings"
 	"testing"
@@ -56,38 +57,6 @@ func TestProcNetDev(t *testing.T) {
 	}
 }
 
-const netstatAN = `Active Internet connections (including servers)
-Proto Recv-Q Send-Q  Local Address          Foreign Address        (state)      rhiwat  shiwat    pid   epid
-tcp4       0      0  192.168.1.10.52344     140.82.112.25.443      ESTABLISHED  131072  131768   1234      0
-tcp4       0      0  192.168.1.10.22        203.0.113.7.50001      ESTABLISHED  131072  131768    100      0
-tcp4       0      0  *.22                   *.*                    LISTEN       131072  131072    100      0
-tcp6       0      0  fe80::1%lo0.8080       *.*                    LISTEN       131072  131072    200      0
-udp4       0      0  *.5353                 *.*                                 786896    9216    300      0
-udp4       0      0  192.168.1.10.61000     8.8.8.8.53                          786896    9216    400      0
-Active LOCAL (UNIX) domain sockets
-`
-
-func TestNetstatDirections(t *testing.T) {
-	sockets, err := parseNetstat(strings.NewReader(netstatAN))
-	if err != nil {
-		t.Fatal(err)
-	}
-	conns := connections(sockets)
-	if len(conns) != 3 {
-		t.Fatalf("conns = %+v, want 3", conns)
-	}
-	byIP := byRemote(conns)
-	if c := byIP["203.0.113.7"]; c.Direction != In || c.LocalPort != 22 {
-		t.Fatalf("incoming ssh = %+v", c)
-	}
-	if c := byIP["140.82.112.25"]; c.Direction != Out || c.State != "ESTABLISHED" {
-		t.Fatalf("outgoing https = %+v", c)
-	}
-	if c := byIP["8.8.8.8"]; c.Proto != "udp" || c.Direction != Out || c.RemotePort != 53 {
-		t.Fatalf("dns = %+v", c)
-	}
-}
-
 func TestNetstatBytes(t *testing.T) {
 	ib := `Name       Mtu   Network       Address            Ipkts Ierrs     Ibytes    Opkts Oerrs     Obytes  Coll
 lo0        16384 <Link#1>                         9000     0    9000000     9000     0    9000000     0
@@ -102,14 +71,90 @@ utun0      1380  <Link#14>                           2     0         30       1 
 	}
 }
 
-func TestLsofOwners(t *testing.T) {
-	out := "p1234\ncGoogle Chrome\nf42\nn192.168.1.10:52344->140.82.112.25:443\np99\ncssh\nf3\nn[2001:db8::2]:5000->[2001:db8::1]:22\nf4\nn*:22\n"
-	owners := parseLsof(strings.NewReader(out))
-	if got := owners["192.168.1.10:52344->140.82.112.25:443"]; got != "Google Chrome" {
-		t.Fatalf("chrome = %q (%v)", got, owners)
+// lsofOut is `lsof -nP -i -F pcnPT` output: an outgoing https
+// connection, an ssh server with one client, a UDP DNS query, an IPv6
+// connection with a zone, and a socket two processes share.
+const lsofOut = `p1234
+cGoogle Chrome
+f42
+PTCP
+n192.168.1.10:52344->140.82.112.25:443
+TST=ESTABLISHED
+TQR=0
+TQS=0
+p100
+csshd
+f3
+PTCP
+n*:22
+TST=LISTEN
+f4
+PTCP
+n192.168.1.10:22->203.0.113.7:50001
+TST=ESTABLISHED
+p300
+cmDNSResponder
+f5
+PUDP
+n*:5353
+f6
+PUDP
+n192.168.1.10:61000->8.8.8.8:53
+p400
+cssh
+f7
+PTCP
+n[2001:db8::2%en0]:5000->[2001:db8::1]:22
+TST=ESTABLISHED
+p101
+csshd
+f3
+PTCP
+n192.168.1.10:22->203.0.113.7:50001
+TST=ESTABLISHED
+`
+
+func TestLsofSockets(t *testing.T) {
+	sockets, err := parseLsof(strings.NewReader(lsofOut))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got := owners["[2001:db8::2]:5000->[2001:db8::1]:22"]; got != "ssh" {
-		t.Fatalf("ssh = %q (%v)", got, owners)
+	conns := connections(sockets)
+	if len(conns) != 4 {
+		t.Fatalf("conns = %+v, want 4 (shared socket once)", conns)
+	}
+	byIP := byRemote(conns)
+	if c := byIP["203.0.113.7"]; c.Direction != In || c.LocalPort != 22 || c.Process != "sshd" {
+		t.Fatalf("incoming ssh = %+v", c)
+	}
+	if c := byIP["140.82.112.25"]; c.Direction != Out || c.State != "ESTABLISHED" || c.Process != "Google Chrome" {
+		t.Fatalf("outgoing https = %+v", c)
+	}
+	if c := byIP["8.8.8.8"]; c.Proto != "udp" || c.Direction != Out || c.RemotePort != 53 {
+		t.Fatalf("dns = %+v", c)
+	}
+	if c := byIP["2001:db8::1"]; c.LocalIP != "2001:db8::2" || c.Process != "ssh" {
+		t.Fatalf("ipv6 ssh = %+v", c)
+	}
+}
+
+func TestLsofSkipsBadAddress(t *testing.T) {
+	out := "p1\ncx\nf1\nPTCP\nnnot-an-address\nf2\nPTCP\nn10.0.0.1:5->1.1.1.1:443\nTST=ESTABLISHED\n"
+	sockets, err := parseLsof(strings.NewReader(out))
+	if err != nil || len(sockets) != 1 {
+		t.Fatalf("sockets = %+v, err = %v, want the one good socket", sockets, err)
+	}
+}
+
+// Regression: with no connections the snapshot sent "conns": null and
+// netmap threw on null.forEach.
+func TestNoConnectionsEncodeAsEmptyList(t *testing.T) {
+	data, err := json.Marshal(Snapshot{Conns: connections(nil)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"conns":[]`) {
+		t.Fatalf("snapshot = %s, want \"conns\":[]", data)
 	}
 }
 

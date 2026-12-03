@@ -1,7 +1,7 @@
 // Package netwatch lists the network connections of this computer,
 // with the place of each remote address and the traffic rate. It
-// needs no root: on Linux it reads /proc, on macOS it runs netstat
-// and lsof. The netmap applet shows its snapshots on a world map.
+// needs no root: on Linux it reads /proc, on macOS it runs lsof (and
+// netstat -ib for the traffic rate). The netmap applet shows its snapshots on a world map.
 package netwatch
 
 import (
@@ -72,7 +72,8 @@ func (s socket) hasRemote() bool {
 
 // connections turns a socket table into connections to remote hosts.
 // A connection is incoming when its local port is a port that listens
-// for the same protocol.
+// for the same protocol. The list is never nil, so it encodes as [],
+// not null, which the netmap applet cannot iterate.
 func connections(sockets []socket) []Conn {
 	listening := make(map[string]bool)
 	for _, s := range sockets {
@@ -80,7 +81,7 @@ func connections(sockets []socket) []Conn {
 			listening[portKey(s.proto, s.local.Port())] = true
 		}
 	}
-	var conns []Conn
+	conns := []Conn{}
 	for _, s := range sockets {
 		if s.isListening() || !s.hasRemote() {
 			continue
