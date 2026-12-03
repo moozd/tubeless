@@ -47,6 +47,15 @@ type mouseState struct {
 	lastY        int
 }
 
+// isButtonHeld reports whether the terminal took a button press that
+// is not released yet: a tmux pane border drag or a text selection.
+// Until the release, every motion belongs to the terminal, also over
+// an applet page; else a border dragged into an applet pane stops at
+// the page edge, and the pane can grow but not shrink.
+func (ms *mouseState) isButtonHeld() bool {
+	return ms.reporting || ms.dragging
+}
+
 // wireMouse wires wheel-scroll, click/drag selection + clipboard copy, and
 // VT mouse reporting (SGR 1006 — see pkg/screen's EncodeMouseEvent) for
 // apps (vim, tmux, htop) that request it via ?1000/1002/1003h. Whichever
@@ -150,7 +159,7 @@ func wireMouse(win *render.Window, sess *sessionRef, shared *atomic.Pointer[scre
 		// shouldn't need to move first to reappear.
 		win.SetInputMode(glfw.CursorMode, glfw.CursorNormal)
 		pt, isOver := pointer(xpos, ypos)
-		if applets.PointerMove(pt, isOver, appletMods(win)) {
+		if !ms.isButtonHeld() && applets.PointerMove(pt, isOver, appletMods(win)) {
 			return
 		}
 		scr := shared.Load()
